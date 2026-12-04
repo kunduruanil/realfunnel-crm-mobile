@@ -39,3 +39,14 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## This project
+
+RealFunnel Frontline Sales app. Backend: `kunduruanil/realfunnel-crm-api`, Mobile CRM API on port 8000 (`/docs` lists every endpoint).
+
+- All network calls go through `api()` in `src/lib/api.ts`; response shapes live in `src/lib/types.ts`. Check field names against the API's `/docs` before using them.
+- Build screens from `src/components/ui.tsx` (Header, Screen, Card, Button, Field, Chip, Steps, Sheet). Colours and fonts come from `src/lib/theme.ts` (taken from the Figma file); don't hardcode new colours.
+- Reads use TanStack Query `useQuery`; after a write, `invalidateQueries` for the lists it changes.
+- Units: `/plots` serves plots and apartments (`kind`). Visits: pickup uses the builder's own drivers and cabs (`/visits/fleet`).
+- Don't call `setState` inside `useEffect` to copy loaded data into a form (lint rule `react-hooks/set-state-in-effect`); set it during render once the data arrives, or when a sheet opens.
+- Before committing: `npx tsc --noEmit` and `npx expo lint` must pass.

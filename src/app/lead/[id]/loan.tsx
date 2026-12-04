@@ -1,0 +1,184 @@
+/**
+ * Loan & CIBIL check for a plot or an apartment, then a Razorpay payment link to the buyer.
+ * POST /leads/{id}/loan-checks, GET /loan/banks, POST /loan-checks/{id}/send-link
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Linking, Pressable, View } from 'react-native';
+
+import { UnitPicker } from '@/components/UnitPicker';
+import { Button, Card, ChoiceChips, Chip, ErrorBox, Field, Header, KV, Loading, PickerRow, Radio, Screen, Segmented, Txt, notify } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
+import { inr, parseAmount, rupees } from '@/lib/format';
+import { colors } from '@/lib/theme';
+import type { Bank, LeadIntel, LoanCheck, Unit } from '@/lib/types';
+
+export default function LoanCheckScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const qc = useQueryClient();
+  const intel = useQuery({ queryKey: ['lead', id], queryFn: () => api<LeadIntel>(`/leads/${id}`) });
+  const banks = useQuery({ queryKey: ['banks'], queryFn: () => api<Bank[]>('/loan/banks') });
+
+  const [type, setType] = useState<'plot' | 'apartment'>('plot');
+  const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
+  const [price, setPrice] = useState('');
+  const [bank, setBank] = useState('HDFC Bank');
+  const [tenure, setTenure] = useState(20);
+  const [picking, setPicking] = useState(false);
+  const [result, setResult] = useState<LoanCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [init, setInit] = useState(false);
+
+  // Start from the lead's target unit, if it has one.
+  if (intel.data && !init) {
+    const d = intel.data;
+    if (d.target_plot) {
+      setType(d.target_plot.kind);
+      setUnit(d.target_plot);
+    } else if ((d.lead.property_type ?? '').toLowerCase().match(/apartment|flat|bhk/)) setType('apartment');
+    setInit(true);
+  }
+
+  const tenures = type === 'plot' ? [10, 15, 20] : [10, 15, 20, 25, 30];
+
+  function changeType(t: 'plot' | 'apartment') {
+    setType(t);
+    if (unit && unit.kind !== t) setUnit(null);
+    if (t === 'plot' && tenure > 20) setTenure(20);
+    setResult(null);
+  }
+
+  async function run() {
+    const body: Record<string, unknown> = { property_type: type, bank, tenure_years: tenure };
+    if (unit) body.plot_id = unit.id;
+    else if (type === 'apartment') {
+      const p = parseAmount(price);
+      if (!p) {
+        notify('Price needed', 'Pick an apartment unit or type the agreed price, e.g. 92 L.');
+        return;
+      }
+      body.price = p;
+    } else {
+      notify('Pick a plot', 'Choose the plot to finance.');
+      return;
+    }
+    setBusy(true);
+    try {
+      setResult(await api<LoanCheck>(`/leads/${id}/loan-checks`, { method: 'POST', body }));
+      qc.invalidateQueries({ queryKey: ['lead', id] });
+    } catch (e) {
+      notify('Loan check failed', errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendLink() {
+    if (!result) return;
+    setSending(true);
+    try {
+      const r = await api<LoanCheck & { payment_link_url?: string }>(`/loan-checks/${result.id}/send-link`, { method: 'POST' });
+      setResult({ ...result, ...r });
+      notify('Payment link sent', 'The buyer got the Razorpay link on WhatsApp.');
+    } catch (e) {
+      notify('Could not send the link', errorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const l = intel.data?.lead;
+
+  return (
+    <Screen
+      header={<Header title="Loan & CIBIL check" subtitle={l ? `${l.name}${unit ? ` · ${unit.label} · ${inr(unit.price)}` : ''}` : undefined} />}
+      footer={<Button title={result ? 'Check again' : 'Run loan check'} icon="calculator-outline" flex loading={busy} onPress={run} />}>
+      {intel.isLoading ? <Loading /> : null}
+      {intel.error ? <ErrorBox error={intel.error} onRetry={intel.refetch} /> : null}
+      {l ? (
+        <>
+          <Segmented
+            options={[
+              { value: 'plot', label: 'Plot' },
+              { value: 'apartment', label: 'Apartment' },
+            ]}
+            value={type}
+            onChange={changeType}
+          />
+          <Card label="Property">
+            <PickerRow
+              icon={type === 'plot' ? 'grid-outline' : 'business-outline'}
+              title={unit ? unit.label : type === 'plot' ? 'Pick a plot' : 'Pick an apartment (optional)'}
+              subtitle={unit ? `Price ${inr(unit.price)} from the inventory` : undefined}
+              onPress={() => setPicking(true)}
+            />
+            {type === 'apartment' && !unit ? (
+              <Field label="Agreed apartment price" value={price} onChangeText={setPrice} placeholder="₹ 92 L" hint="For a flat that is not in the inventory." />
+            ) : null}
+          </Card>
+          <Card label="CIBIL score">
+            <Txt size={28} weight="display">
+              {l.cibil_score ?? '—'}
+            </Txt>
+            <Txt size={12} color={colors.muted}>
+              {l.cibil_score ? 'Score on file for this buyer.' : 'Not checked yet; the loan check still works.'}
+            </Txt>
+          </Card>
+          <Card label="Pre-approved banks">
+            {banks.data?.map((b) => (
+              <Pressable key={b.code} onPress={() => setBank(b.name)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
+                <Radio on={bank === b.name} />
+                <View style={{ flex: 1 }}>
+                  <Txt weight="bold">{b.name}</Txt>
+                  <Txt size={12} color={colors.muted}>
+                    Rates from {b.starting_rate}%{b.apf_linked ? ' · APF project linked' : ''}
+                  </Txt>
+                </View>
+                <Chip label="Pre-approved" tone="green" />
+              </Pressable>
+            ))}
+          </Card>
+          <Card label="Tenure">
+            <ChoiceChips options={tenures.map((t) => ({ value: t, label: `${t} yrs` }))} value={tenure} onChange={setTenure} />
+          </Card>
+          {result ? (
+            <Card tone="blue" label="Result">
+              <Txt size={30} weight="display">
+                {rupees(result.emi)}
+                <Txt size={13} color={colors.muted}>
+                  {' '}
+                  per month
+                </Txt>
+              </Txt>
+              <KV k="Property price" v={rupees(result.property_price)} />
+              <KV k={`Loan (${result.ltv_percent}% LTV)`} v={rupees(result.loan_amount)} />
+              <KV k="Down payment" v={rupees(result.down_payment)} />
+              <KV k="Bank · rate" v={`${result.bank} · ${result.rate}%`} />
+              <KV k="Tenure" v={`${result.tenure_years} years`} />
+              {result.payment_link_url ? (
+                <Txt size={12.5} weight="bold" color={colors.blueText} onPress={() => Linking.openURL(result.payment_link_url!)}>
+                  Payment link sent · open
+                </Txt>
+              ) : (
+                <Button title="Send loan gateway link (Razorpay)" kind="secondary" small loading={sending} onPress={sendLink} />
+              )}
+            </Card>
+          ) : null}
+          <UnitPicker
+            visible={picking}
+            kind={type}
+            selectedId={unit?.id ?? null}
+            onClose={() => setPicking(false)}
+            onPick={(u) => {
+              setUnit(u);
+              setPicking(false);
+              setResult(null);
+            }}
+          />
+        </>
+      ) : null}
+    </Screen>
+  );
+}

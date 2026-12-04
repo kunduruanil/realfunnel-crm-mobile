@@ -1,0 +1,136 @@
+/**
+ * Hold Confirmed: status, digital receipt, mark token paid, release, and start Aadhaar eSign.
+ * GET /holds/{id}, /holds/{id}/receipt; POST /holds/{id}/payment|cancel|esign
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+
+import { Button, Card, Chip, ErrorBox, Field, Header, KV, Loading, Screen, Txt, confirm, notify } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
+import { dayTime, inr, rupees } from '@/lib/format';
+import { colors } from '@/lib/theme';
+import type { ESign, Hold, Receipt } from '@/lib/types';
+
+const statusTone = (s: string) => (s === 'paid' || s === 'confirmed' ? 'green' : s === 'pending_payment' ? 'amber' : s === 'cancelled' || s === 'expired' ? 'red' : 'blue');
+
+export default function HoldScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const qc = useQueryClient();
+  const hold = useQuery({ queryKey: ['hold', id], queryFn: () => api<Hold>(`/holds/${id}`) });
+  const receipt = useQuery({ queryKey: ['receipt', id], queryFn: () => api<Receipt>(`/holds/${id}/receipt`) });
+  const [ref, setRef] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const h = hold.data;
+
+  const refresh = () => {
+    for (const k of [['hold', id], ['receipt', id], ['plots'], ['home']]) qc.invalidateQueries({ queryKey: k });
+    if (h) {
+      qc.invalidateQueries({ queryKey: ['plot', String(h.plot.id)] });
+      qc.invalidateQueries({ queryKey: ['lead', String(h.lead.id)] });
+    }
+  };
+
+  async function run(name: string, fn: () => Promise<unknown>) {
+    setBusy(name);
+    try {
+      await fn();
+      refresh();
+    } catch (e) {
+      notify('Action failed', errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const open = h && ['pending_payment', 'paid'].includes(h.status);
+
+  return (
+    <Screen
+      header={
+        <Header
+          eyebrow="HOLD CONFIRMED"
+          title={h?.plot.label ?? 'Hold'}
+          subtitle={h ? `${h.lead.name} · ${h.plot.area_label} · ${inr(h.plot.price)}` : undefined}
+        />
+      }
+      footer={
+        h ? (
+          h.esign_id ? (
+            <Button title="Open eSign" icon="create-outline" flex onPress={() => router.push({ pathname: '/esign/[id]', params: { id: h.esign_id! } })} />
+          ) : (
+            <Button
+              title="Start Aadhaar eSign"
+              icon="create-outline"
+              flex
+              loading={busy === 'esign'}
+              disabled={!open}
+              onPress={() =>
+                run('esign', async () => {
+                  const e = await api<ESign>(`/holds/${id}/esign`, { method: 'POST' });
+                  router.push({ pathname: '/esign/[id]', params: { id: e.id } });
+                })
+              }
+            />
+          )
+        ) : null
+      }
+      refreshing={hold.isRefetching}
+      onRefresh={() => {
+        hold.refetch();
+        receipt.refetch();
+      }}>
+      {hold.isLoading ? <Loading /> : null}
+      {hold.error ? <ErrorBox error={hold.error} onRetry={hold.refetch} /> : null}
+      {h ? (
+        <>
+          <Card tone={h.status === 'paid' ? 'green' : 'amber'}>
+            <Chip label={h.status.replace('_', ' ')} tone={statusTone(h.status)} />
+            <Txt weight="bold">Token {rupees(h.amount)} · {h.payment_mode === 'upi_qr' ? 'UPI QR' : 'payment link'}</Txt>
+            <Txt size={12.5} color={colors.muted}>
+              Hold expires {dayTime(h.expires_at)}
+              {h.paid_at ? ` · paid ${dayTime(h.paid_at)}` : ''}
+            </Txt>
+          </Card>
+          {receipt.data ? (
+            <Card label="Digital receipt">
+              <KV k="Receipt no." v={receipt.data.receipt_no} />
+              <KV k="Unit" v={receipt.data.plot} />
+              <KV k="Buyer" v={receipt.data.buyer} />
+              <KV k="Token" v={receipt.data.token} />
+              <KV k="Allotment" v={receipt.data.allotment} />
+              <KV k="Payment" v={receipt.data.payment} />
+            </Card>
+          ) : null}
+          {h.status === 'pending_payment' ? (
+            <Card label="Token received?">
+              <Field value={ref} onChangeText={setRef} placeholder="UTR / payment reference" autoCapitalize="characters" />
+              <Button
+                title="Mark token paid"
+                kind="green"
+                small
+                loading={busy === 'pay'}
+                disabled={ref.trim().length < 3}
+                onPress={() => run('pay', () => api(`/holds/${id}/payment`, { method: 'POST', body: { payment_ref: ref.trim() } }))}
+              />
+            </Card>
+          ) : null}
+          {open ? (
+            <Button
+              title="Release hold"
+              kind="danger"
+              small
+              loading={busy === 'cancel'}
+              onPress={() =>
+                confirm('Release this hold?', `${h.plot.label} goes back to available.`, () =>
+                  run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
+                'Release')
+              }
+            />
+          ) : null}
+          <Button title={`Open ${h.lead.name}`} kind="ghost" small onPress={() => router.push({ pathname: '/lead/[id]', params: { id: h.lead.id } })} />
+        </>
+      ) : null}
+    </Screen>
+  );
+}

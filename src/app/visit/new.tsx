@@ -1,0 +1,193 @@
+/**
+ * Book a site visit, with a pickup in the builder's own cab or with the buyer coming on their own.
+ * POST /visits { lead_id, scheduled_at, plot_id, note, pickup: { pickup_location, pickup_at, drop_location, driver_id, vehicle_id } }
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+
+import { FleetPicker, type FleetChoice } from '@/components/FleetPicker';
+import { parsePropertyType } from '@/components/LeadForm';
+import { LeadPicker } from '@/components/LeadPicker';
+import { UnitPicker } from '@/components/UnitPicker';
+import { Button, Card, ChoiceChips, Field, Header, PickerRow, Screen, Segmented, Txt, notify } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
+import { inr, time } from '@/lib/format';
+import { colors } from '@/lib/theme';
+import type { Lead, LeadIntel, Unit, Visit } from '@/lib/types';
+
+const TIMES = ['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '15:00', '16:00', '17:00'];
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function nextDays(n: number) {
+  const out: { value: string; label: string }[] = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    const value = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    out.push({ value, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${DAY_NAMES[d.getDay()]} ${d.getDate()}` });
+  }
+  return out;
+}
+
+const timeLabel = (t: string) => {
+  const [h, m] = t.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+export default function BookVisit() {
+  const { leadId } = useLocalSearchParams<{ leadId?: string }>();
+  const qc = useQueryClient();
+  const preset = useQuery({ queryKey: ['lead', leadId], queryFn: () => api<LeadIntel>(`/leads/${leadId}`), enabled: !!leadId });
+
+  const days = useMemo(() => nextDays(7), []);
+  const [lead, setLead] = useState<Pick<Lead, 'id' | 'name' | 'phone_masked' | 'property_type' | 'dnd'> | null>(null);
+  const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
+  const [date, setDate] = useState(days[1].value);
+  const [slot, setSlot] = useState('11:00');
+  const [note, setNote] = useState('');
+  const [mode, setMode] = useState<'pickup' | 'self'>('pickup');
+  const [place, setPlace] = useState('');
+  const [before, setBefore] = useState(30);
+  const [drop, setDrop] = useState('');
+  const [fleet, setFleet] = useState<FleetChoice>({ driver: null, vehicle: null });
+  const [picker, setPicker] = useState<'' | 'lead' | 'unit' | 'fleet'>('');
+  const [busy, setBusy] = useState(false);
+
+  // Start with the lead we came from, and its target unit.
+  const [presetDone, setPresetDone] = useState(false);
+  if (preset.data && !presetDone) {
+    setPresetDone(true);
+    setLead(preset.data.lead);
+    setUnit(preset.data.target_plot);
+  }
+
+  const scheduled = useMemo(() => {
+    const [y, m, d] = date.split('-').map(Number);
+    const [h, min] = slot.split(':').map(Number);
+    return new Date(y, m - 1, d, h, min);
+  }, [date, slot]);
+  const pickupAt = new Date(scheduled.getTime() - before * 60000);
+  const unitKind = unit?.kind ?? (parsePropertyType(lead?.property_type).kind === 'Apartment' ? 'apartment' : 'plot');
+
+  async function book() {
+    if (!lead) return notify('Pick the buyer', 'Choose who is visiting.');
+    if (mode === 'pickup' && place.trim().length < 2) return notify('Pickup location needed', 'Paste the location the buyer shared on WhatsApp.');
+    setBusy(true);
+    try {
+      const v = await api<Visit>('/visits', {
+        method: 'POST',
+        body: {
+          lead_id: lead.id,
+          scheduled_at: scheduled.toISOString(),
+          plot_id: unit?.id ?? null,
+          note: note.trim() || null,
+          pickup:
+            mode === 'pickup'
+              ? {
+                  pickup_location: place.trim(),
+                  pickup_at: pickupAt.toISOString(),
+                  drop_location: drop.trim() || null,
+                  driver_id: fleet.driver?.id ?? null,
+                  vehicle_id: fleet.vehicle?.id ?? null,
+                }
+              : null,
+        },
+      });
+      for (const k of [['visits'], ['home'], ['inbox'], ['lead', String(lead.id)]]) qc.invalidateQueries({ queryKey: k });
+      router.replace({ pathname: '/visit/[id]', params: { id: v.id } });
+    } catch (e) {
+      notify('Could not book the visit', errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen
+      header={<Header eyebrow="NEW SITE VISIT" title="Book a visit" subtitle={lead ? lead.name : 'Pick the buyer'} />}
+      footer={<Button title={mode === 'pickup' && fleet.driver ? 'Book visit & assign driver' : 'Book visit'} flex loading={busy} onPress={book} />}>
+      <Card label="Buyer">
+        <PickerRow icon="person-outline" title={lead?.name ?? 'Pick the buyer'} subtitle={lead ? `${lead.phone_masked}${lead.dnd ? ' · DND' : ''}` : undefined} onPress={() => setPicker('lead')} />
+      </Card>
+      <Card label="When">
+        <ChoiceChips options={days} value={date} onChange={setDate} />
+        <ChoiceChips options={TIMES.map((t) => ({ value: t, label: timeLabel(t) }))} value={slot} onChange={setSlot} />
+      </Card>
+      <Card label="Unit & note">
+        <PickerRow
+          icon={unitKind === 'plot' ? 'grid-outline' : 'business-outline'}
+          title={unit ? unit.label : 'No unit (general tour)'}
+          subtitle={unit ? inr(unit.price) : 'Defaults to the lead’s target unit'}
+          onPress={() => setPicker('unit')}
+        />
+        <Field label="Note" value={note} onChangeText={setNote} placeholder="e.g. Wants east-facing, bring loan papers" />
+      </Card>
+      <Card label="How the buyer comes">
+        <Segmented
+          options={[
+            { value: 'pickup', label: 'Builder’s cab pickup' },
+            { value: 'self', label: 'Comes on own' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+        {mode === 'pickup' ? (
+          <>
+            <Field label="Pickup location" value={place} onChangeText={setPlace} icon="location-outline" placeholder="Area, landmark or shared location" hint="Paste the location the buyer shared on WhatsApp." />
+            <Txt size={12} weight="bold">
+              Pickup time · {time(pickupAt.toISOString())}
+            </Txt>
+            <ChoiceChips
+              options={[30, 45, 60, 90].map((m) => ({ value: m, label: `${m} min before` }))}
+              value={before}
+              onChange={setBefore}
+            />
+            <Field label="Drop" value={drop} onChangeText={setDrop} icon="flag-outline" placeholder="Venture sales gallery (default)" />
+            <PickerRow
+              icon="car-outline"
+              title={fleet.driver ? `Driver · ${fleet.driver.name}` : 'Driver & cab: assign now or later'}
+              subtitle={fleet.vehicle ? `${fleet.vehicle.registration} · ${fleet.vehicle.model ?? 'Cab'}` : 'From your builder’s fleet'}
+              onPress={() => setPicker('fleet')}
+            />
+          </>
+        ) : null}
+      </Card>
+      <Card tone="green">
+        <Txt size={12.5} color={colors.green}>
+          The buyer gets a WhatsApp at every step: booked, driver assigned, on the way, picked up, at the venture. Skipped for DND or no-consent leads; a pickup needs a lead you can message.
+        </Txt>
+      </Card>
+
+      <LeadPicker
+        visible={picker === 'lead'}
+        onClose={() => setPicker('')}
+        onPick={(l) => {
+          setLead(l);
+          setUnit(null);
+          setPicker('');
+        }}
+      />
+      <UnitPicker
+        visible={picker === 'unit'}
+        kind={unitKind}
+        selectedId={unit?.id ?? null}
+        onClose={() => setPicker('')}
+        onPick={(u) => {
+          setUnit(u);
+          setPicker('');
+        }}
+      />
+      <FleetPicker
+        visible={picker === 'fleet'}
+        at={pickupAt.toISOString()}
+        value={fleet}
+        onClose={() => setPicker('')}
+        onDone={(c) => {
+          setFleet(c);
+          setPicker('');
+        }}
+      />
+    </Screen>
+  );
+}

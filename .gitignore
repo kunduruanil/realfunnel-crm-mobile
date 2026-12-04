@@ -41,3 +41,9 @@ example
 # generated native folders
 /ios
 /android
+
+# your own server address (copy .env.example to .env)
+.env
+
+# test screenshots
+screenshots-tmp/

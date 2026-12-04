@@ -1,0 +1,229 @@
+/** Shapes of the FastAPI responses the app uses (see the API's /docs page). */
+
+export interface User {
+  id: number;
+  name: string;
+  phone: string;
+  email: string | null;
+  role: string;
+  selected_venture_id: number | null;
+}
+
+export interface Venture {
+  id: number;
+  name: string;
+  location: string | null;
+  rera_number: string | null;
+  total_units: number;
+  base_rate: number;
+}
+
+export interface Lead {
+  id: number;
+  venture_id: number;
+  name: string;
+  phone: string;
+  phone_masked: string;
+  email: string | null;
+  source: string;
+  channel: string | null;
+  stage: string;
+  summary: string | null;
+  property_type: string | null;
+  budget_min: number | null;
+  budget_max: number | null;
+  target_plot_id: number | null;
+  intent_score: number | null;
+  cibil_score: number | null;
+  bot_status: string | null;
+  dnd: boolean;
+  phone_verified: boolean;
+  created_at: string;
+}
+
+export interface Step {
+  key?: string;
+  label: string;
+  state: 'done' | 'now' | 'todo' | 'skipped' | string;
+}
+
+/** A sellable unit: an open plot or an apartment (the API calls both "plots"). */
+export interface Unit {
+  id: number;
+  venture_id: number;
+  kind: 'plot' | 'apartment';
+  label: string;
+  tower: string;
+  floor: number | null;
+  number: number;
+  config: string | null;
+  area_sqyd: number | null;
+  area_sqft: number | null;
+  area_label: string;
+  facing: string;
+  road_ft: number | null;
+  status: 'available' | 'hold' | 'sold';
+  base_rate: number;
+  rate_unit: string;
+  price: number;
+}
+
+export interface LeadIntel {
+  lead: Lead;
+  intent: { score: number | null; band: string };
+  steps: Step[];
+  target_plot: Unit | null;
+  loan: {
+    cibil_score: number | null;
+    property_type: string | null;
+    property_price: number | null;
+    loan_amount: number | null;
+    down_payment: number | null;
+    bank: string | null;
+  };
+  token_hold: Hold | null;
+}
+
+export interface Message {
+  id: number;
+  direction: 'in' | 'out';
+  channel: string;
+  sender: string;
+  body: string;
+  created_at: string;
+}
+
+export interface Call {
+  id: number;
+  lead_id: number;
+  mode: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_s: number | null;
+  outcome: string | null;
+  notes: string | null;
+}
+
+export interface LoanCheck {
+  id: number;
+  lead_id: number;
+  property_type: 'plot' | 'apartment';
+  plot_id: number | null;
+  cibil_score: number | null;
+  bank: string;
+  property_price: number;
+  ltv_percent: number;
+  down_payment: number;
+  loan_amount: number;
+  rate: number;
+  tenure_years: number;
+  emi: number;
+  gateway_link_sent: boolean;
+  payment_link_id: string | null;
+  payment_link_url: string | null;
+  created_at: string;
+}
+
+export interface Bank {
+  code: string;
+  name: string;
+  starting_rate: number;
+  apf_linked: boolean;
+}
+
+export interface DocumentItem {
+  id: number;
+  name: string;
+  meta: string | null;
+  kind?: string;
+  url?: string;
+}
+
+export interface Hold {
+  id: number;
+  status: string;
+  amount: number;
+  payment_mode: string;
+  include_loan_link: boolean;
+  payment_ref: string | null;
+  receipt_no: string | null;
+  created_at: string;
+  expires_at: string;
+  paid_at: string | null;
+  plot: Unit;
+  lead: { id: number; name: string };
+  esign_id: number | null;
+}
+
+export interface Receipt {
+  receipt_no: string;
+  plot: string;
+  buyer: string;
+  token: string;
+  hold_expires_at: string;
+  allotment: string;
+  payment: string;
+  status: string;
+}
+
+export interface ESign {
+  id: number;
+  hold_id: number;
+  document_name: string;
+  status: string;
+  auto_remind: boolean;
+  signers: { id: number; name: string; role: string; status: string }[];
+  steps: Step[];
+}
+
+export interface Pickup {
+  pickup_location: string | null;
+  pickup_at: string | null;
+  drop_location: string | null;
+  driver: { id: number; name: string; phone: string } | null;
+  vehicle: { id: number; registration: string; model: string | null } | null;
+  fare: string;
+}
+
+export interface Visit {
+  id: number;
+  lead_id: number;
+  status: string;
+  status_label: string;
+  scheduled_at: string;
+  note: string | null;
+  checked_in_at: string | null;
+  lead: { id: number; name: string; source: string };
+  plot: { id: number; number: number; kind: string; label: string } | null;
+  pickup: Pickup | null;
+  steps: Step[];
+}
+
+export interface VisitDetail extends Visit {
+  buyer_context: {
+    intent: string;
+    budget_min: number | null;
+    budget_max: number | null;
+    target_plot: number | null;
+    cibil: number | null;
+    loan_amount: number | null;
+    source: string;
+    phone_masked: string;
+  };
+  checklist: { label: string; state: string }[];
+}
+
+export interface Fleet {
+  drivers: { id: number; name: string; phone: string; busy: boolean }[];
+  vehicles: { id: number; registration: string; model: string | null; seats: number | null; busy: boolean }[];
+}
+
+export interface Notification {
+  id: number;
+  kind: string;
+  title: string;
+  body: string | null;
+  lead_id: number | null;
+  read: boolean;
+  created_at: string;
+}
