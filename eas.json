@@ -6,7 +6,7 @@
   "build": {
     "base": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://54.79.114.35:8000"
+        "EXPO_PUBLIC_API_URL": "https://mobileapi.realfunnel.org"
       }
     },
     "preview": {

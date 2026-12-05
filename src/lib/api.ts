@@ -8,7 +8,7 @@
  */
 
 /** Default server: EXPO_PUBLIC_API_URL from .env, else the shared dev server on EC2. */
-export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://54.79.114.35:8000').replace(/\/+$/, '');
+export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://mobileapi.realfunnel.org').replace(/\/+$/, '');
 
 let baseUrl = DEFAULT_API_URL;
 let token: string | null = null;

@@ -52,7 +52,7 @@ git --version
 
 The app needs the API running somewhere. Pick **one**:
 
-- **A. Shared dev server on AWS (easiest, nothing to install)**: `http://54.79.114.35:8000`.
+- **A. Shared dev server on AWS (easiest, nothing to install)**: `https://mobileapi.realfunnel.org`.
   Its firewall only lets in listed IP addresses, so ask whoever manages AWS to add your phone's public IP
   (search "what is my IP" on your phone) to the security group for port 8000. Mobile data changes IPs often, so Wi-Fi works best.
 - **B. The API on your own laptop**: no firewall request needed. Do **Step 3**, then skip to Step 4.
@@ -107,7 +107,7 @@ Open `.env` in VS Code and set the API address from Step 2 or 3:
 
 ```bash
 EXPO_PUBLIC_API_URL=http://192.168.1.25:8000     # Option B: your laptop's IP
-# EXPO_PUBLIC_API_URL=http://54.79.114.35:8000   # Option A: shared dev server
+# EXPO_PUBLIC_API_URL=https://mobileapi.realfunnel.org   # Option A: shared dev server
 ```
 
 (You can also change it later inside the app: **Sign in → Server → tap to change**.)

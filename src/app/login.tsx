@@ -43,7 +43,7 @@ export default function Login() {
           <View style={{ gap: 8 }}>
             <Field value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" icon="server-outline" />
             <Txt size={12} color={colors.muted}>
-              Your laptop: http://YOUR-LAPTOP-IP:8000 (same Wi-Fi). Android emulator: http://10.0.2.2:8000. Shared dev server: http://54.79.114.35:8000
+              Your laptop: http://YOUR-LAPTOP-IP:8000 (same Wi-Fi). Android emulator: http://10.0.2.2:8000. Shared dev server: https://mobileapi.realfunnel.org
             </Txt>
           </View>
         ) : (
