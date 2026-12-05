@@ -198,18 +198,60 @@ calls `invalidateQueries` so lists refresh.
 
 ---
 
-## Build an installable app (later)
+## Deploy: install the app without Expo Go
 
-Expo Go is for development. To share an APK or publish to the stores, use EAS Build (free tier available):
+Builds run in Expo's cloud (EAS Build), so you don't need Android Studio or Xcode. Settings are in `eas.json`
+(build profiles) and `app.json` (app name, IDs, icons).
+
+| Profile | Gives you | Server it uses |
+|---|---|---|
+| `preview` | Android **.apk** you share by link (internal testers) | `EXPO_PUBLIC_API_URL` in `eas.json` (EC2 dev server) |
+| `production` | Play Store **.aab** / App Store build | same; change it to your HTTPS address before a store release |
+
+`.env` is not used by cloud builds: it is in `.gitignore`, so the build never sees it. Set the server address in `eas.json` → `build.base.env`.
+
+### One-time setup
 
 ```bash
-npm install -g eas-cli
-eas login
-eas build:configure                          # once: creates eas.json
-eas build -p android --profile preview     # gives a link to an .apk you can install
+npm install -g eas-cli        # Expo's build tool
+eas login                     # make a free account at https://expo.dev/signup first
+eas init                      # links this folder to a project on expo.dev (adds projectId to app.json; commit it)
 ```
 
-Before a real release:
+### Android APK for your team (start here)
 
-- Put the API behind **HTTPS**. Android release builds block plain `http://` addresses.
-- Turn off dev OTP on the server.
+```bash
+eas build -p android --profile preview
+```
+
+- First time: answer **Yes** to "Generate a new Android Keystore". Expo stores it safely; keep using the same one.
+- About 10–20 minutes later you get a link and QR code (also under expo.dev → your project → Builds).
+- Open the link on an Android phone → download → install (allow "Install unknown apps" for your browser once).
+- Send the same link to the sales team.
+
+### iPhone
+
+Apple doesn't allow sideloading like Android does. You need an **Apple Developer account** (USD 99/year), then either:
+
+- **TestFlight** (easiest for a team): `eas build -p ios --profile production`, then `eas submit -p ios`. Invite testers in App Store Connect → TestFlight.
+- **Ad hoc**: register each iPhone with `eas device:create`, then run `eas build -p ios --profile preview`.
+
+### Publish on the stores
+
+1. **Use HTTPS on the API first** (domain + Nginx + Let's Encrypt on EC2). Then remove the plain-http allowances: in `app.json`, remove the
+   `expo-build-properties` `usesCleartextTraffic` entry and `NSAllowsArbitraryLoads`. Set the https address in `eas.json`, and set `DEV_OTP_ENABLED=false` on the server.
+2. **Google Play**: Play Console account (USD 25 one-time) → create the app → `eas build -p android --profile production` (.aab) → `eas submit -p android`.
+   You need a privacy policy URL and the Data safety form (the app handles phone numbers and leads).
+3. **App Store**: `eas build -p ios --profile production` → `eas submit -p ios` → fill in the listing in App Store Connect → submit for review.
+
+The app ID is `com.realfunnel.crm` (Android `package`, iOS `bundleIdentifier` in `app.json`). It can't change after the first
+store upload, so change it now if you want a different one.
+
+### Ship JavaScript fixes without a new build (optional)
+
+Screen and logic changes can be pushed straight to installed apps with EAS Update: run `npx expo install expo-updates` and
+`eas update:configure` once, make a new build, then `eas update --branch preview -m "Fix inbox search"` after each change.
+New native libraries or `app.json` changes still need a new build.
+
+
+
