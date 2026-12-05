@@ -55,6 +55,17 @@
     "experiments": {
       "typedRoutes": false,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "bd9bec2a-3bfe-4c4b-8dcc-4c47119e7668"
+      }
+    },
+    "owner": "realfunnels-team"
   }
 }
