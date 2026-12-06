@@ -23,6 +23,9 @@ export const colors = {
   amberBg: '#FEF3C7',
   amber: '#92400E',
   grey: '#E2E8F0',
+  emerald: '#10B981', // brand green: Get started button, bottom bar of the funnel logo
+  navyChip: '#1B427A', // chip on the navy splash
+  skyMuted: '#A5C1E4', // small text on the navy splash
   greyText: '#334155',
 };
 

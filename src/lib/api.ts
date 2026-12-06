@@ -31,9 +31,12 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 /** An error from the server, with its HTTP status and readable message. */
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The server's `detail` as sent: a string, a list of field errors, or an object (e.g. a 409 with the existing lead). */
+  detail: unknown;
+  constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -56,15 +59,18 @@ function buildUrl(path: string, query?: Record<string, QueryValue>) {
   return `${baseUrl}${path}${params.length ? `?${params.join('&')}` : ''}`;
 }
 
-/** FastAPI errors are `{"detail": "text"}` or `{"detail": [{"msg": ..., "loc": [...]}]}`. */
+/** FastAPI errors are `{"detail": "text"}`, `{"detail": {"message": "text", ...}}` or `{"detail": [{"msg": ..., "loc": [...]}]}`. */
 function readableError(data: unknown, status: number): string {
   const detail = (data as { detail?: unknown } | null)?.detail;
   if (typeof detail === 'string') return detail;
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') return (detail as { message: string }).message;
   if (Array.isArray(detail) && detail.length) {
     return detail
       .map((d: { msg?: string; loc?: (string | number)[] }) => {
         const field = d.loc?.filter((x) => x !== 'body' && x !== 'query').join('.');
-        return field ? `${field}: ${d.msg}` : d.msg;
+        // Pydantic prefixes custom messages with "Value error, "; the rep only needs the sentence.
+        const msg = (d.msg ?? '').replace(/^Value error, /, '');
+        return field ? `${field}: ${msg}` : msg;
       })
       .join('\n');
   }
@@ -102,7 +108,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   }
   if (!res.ok) {
     if (res.status === 401 && token && onUnauthorized) onUnauthorized();
-    throw new ApiError(res.status, readableError(data, res.status));
+    throw new ApiError(res.status, readableError(data, res.status), (data as { detail?: unknown } | null)?.detail);
   }
   return data as T;
 }

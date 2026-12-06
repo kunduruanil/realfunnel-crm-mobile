@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import { STAGE_LABELS, inr, parseAmount } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { LeadIntel, Unit } from '@/lib/types';
+import { emailProblem } from '@/lib/validate';
 
 export default function EditLead() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,6 +24,7 @@ export default function EditLead() {
   const loaded = !!loadedFrom;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailSeen, setEmailSeen] = useState(false);
   const [kind, setKind] = useState<Kind>('Plot');
   const [bhk, setBhk] = useState('');
   const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
@@ -61,6 +63,11 @@ export default function EditLead() {
   }
 
   async function save() {
+    if (emailProblem(email)) {
+      setEmailSeen(true);
+      notify('Check the email', emailProblem(email)!, { tone: 'warning' });
+      return;
+    }
     const min = parseAmount(bMin);
     const max = parseAmount(bMax);
     if ((bMin && min === null) || (bMax && max === null)) {
@@ -134,7 +141,7 @@ export default function EditLead() {
           </Card>
           <Card label="Contact">
             <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
-            <Field label="Email" value={email} onChangeText={setEmail} icon="mail-outline" keyboardType="email-address" autoCapitalize="none" />
+            <Field label="Email" value={email} onChangeText={setEmail} onBlur={() => setEmailSeen(true)} error={emailSeen ? emailProblem(email) : null} icon="mail-outline" keyboardType="email-address" autoCapitalize="none" />
             <Toggle label="Do not disturb" subtitle="No calls or WhatsApp; visits can’t have a pickup." value={dnd} onChange={setDnd} />
             <Txt size={12} weight="bold">
               Consent to contact

@@ -8,7 +8,6 @@ import { router } from 'expo-router';
 import { type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -26,6 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showDialog, toneFor, type DialogAction, type DialogTone } from '@/components/Dialog';
 import { errorMessage } from '@/lib/api';
 import { initials } from '@/lib/format';
 import { colors, fonts, radius } from '@/lib/theme';
@@ -313,7 +313,7 @@ export function ChoiceChips<T extends string | number>({
   value,
   onChange,
 }: {
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean }[];
   value: T | T[] | null | undefined;
   onChange: (v: T) => void;
 }) {
@@ -321,7 +321,15 @@ export function ChoiceChips<T extends string | number>({
   return (
     <Row wrap gap={6}>
       {options.map((o) => {
-        const on = isOn(o.value);
+        const on = isOn(o.value) && !o.disabled;
+        if (o.disabled)
+          return (
+            <View key={String(o.value)} accessible aria-disabled accessibilityLabel={`${o.label}, not available`} style={{ paddingVertical: 8, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.bg }}>
+              <Txt size={12.5} weight="bold" color={colors.placeholder} style={{ textDecorationLine: 'line-through' }}>
+                {o.label}
+              </Txt>
+            </View>
+          );
         return (
           <Pressable
             key={String(o.value)}
@@ -377,9 +385,14 @@ interface FieldProps {
   maxLength?: number;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   style?: StyleProp<ViewStyle>;
+  /** Shown in red under the field (instead of the hint), with a red border. */
+  error?: string | null;
+  /** Shown in amber under the field (instead of the hint), e.g. "Already a lead". Ignored when there is an error. */
+  warning?: ReactNode;
+  onBlur?: () => void;
 }
 
-export function Field({ label, value, onChangeText, placeholder, hint, icon, keyboardType, multiline, secure, autoFocus, right, maxLength, autoCapitalize, style }: FieldProps) {
+export function Field({ label, value, onChangeText, placeholder, hint, icon, keyboardType, multiline, secure, autoFocus, right, maxLength, autoCapitalize, style, error, warning, onBlur }: FieldProps) {
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
@@ -387,7 +400,7 @@ export function Field({ label, value, onChangeText, placeholder, hint, icon, key
           {label}
         </Txt>
       ) : null}
-      <View style={[styles.input, multiline && { height: 84, alignItems: 'flex-start', paddingTop: 10 }]}>
+      <View style={[styles.input, multiline && { height: 84, alignItems: 'flex-start', paddingTop: 10 }, error ? { borderColor: colors.red } : warning ? { borderColor: '#F59E0B' } : null]}>
         {icon ? <Ionicons name={icon} size={18} color={colors.muted} /> : null}
         <TextInput
           value={value}
@@ -400,11 +413,21 @@ export function Field({ label, value, onChangeText, placeholder, hint, icon, key
           autoFocus={autoFocus}
           maxLength={maxLength}
           autoCapitalize={autoCapitalize}
+          onBlur={onBlur}
           style={[styles.inputText, multiline && { height: 64, textAlignVertical: 'top' }]}
         />
         {right}
       </View>
-      {hint ? (
+      {error ? (
+        <Row gap={5} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name="alert-circle" size={14} color={colors.red} style={{ marginTop: 1 }} />
+          <Txt size={11.5} weight="semibold" color={colors.red} style={{ flex: 1 }}>
+            {error}
+          </Txt>
+        </Row>
+      ) : warning ? (
+        warning
+      ) : hint ? (
         <Txt size={11.5} color={colors.muted}>
           {hint}
         </Txt>
@@ -590,22 +613,28 @@ export function Sheet({ visible, onClose, title, subtitle, children }: { visible
 
 /* ------------------------------------------------------------- feedback */
 
-/** Show a message box (works on phones and in the web preview). */
-export function notify(title: string, message?: string) {
-  if (Platform.OS === 'web') globalThis.alert?.([title, message].filter(Boolean).join('\n\n'));
-  else Alert.alert(title, message);
+/**
+ * Show a message in the app's dialog (same look on phones and the web preview).
+ * The tone (red error, amber check, green success) is guessed from the title; pass `tone` to choose it,
+ * and `actions` to offer a fix right in the dialog (e.g. "Use ₹50,000").
+ */
+export function notify(title: string, message?: string, opts: { tone?: DialogTone; actions?: DialogAction[] } = {}) {
+  showDialog({ title, message, tone: opts.tone ?? toneFor(title), actions: opts.actions });
 }
 
-/** Ask yes/no before an action that can't be undone. */
-export function confirm(title: string, message: string, onYes: () => void, yesLabel = 'Yes') {
-  if (Platform.OS === 'web') {
-    if (globalThis.confirm?.(`${title}\n\n${message}`)) onYes();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'No', style: 'cancel' },
-    { text: yesLabel, style: 'destructive', onPress: onYes },
-  ]);
+/** Ask before an action that can't be undone. "No" is on the left; the action button is red by default. */
+export function confirm(title: string, message: string, onYes: () => void, yesLabel = 'Yes', opts: { tone?: DialogTone; noLabel?: string } = {}) {
+  const tone = opts.tone ?? 'danger';
+  showDialog({
+    title,
+    message,
+    tone,
+    dismissable: true,
+    actions: [
+      { label: opts.noLabel ?? 'No', kind: 'secondary' },
+      { label: yesLabel, kind: tone === 'danger' ? 'danger' : 'primary', onPress: onYes },
+    ],
+  });
 }
 
 const styles = StyleSheet.create({

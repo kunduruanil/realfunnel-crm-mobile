@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Button, ErrorBox, Header, Label, Loading, Screen, Segmented, Txt, notify } from '@/components/ui';
+import { Button, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { colors } from '@/lib/theme';
 import type { DocumentItem, LeadIntel } from '@/lib/types';
@@ -18,11 +18,18 @@ export default function Brochure() {
   const [channel, setChannel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
   const [busy, setBusy] = useState(false);
 
+  const channelName = channel === 'whatsapp' ? 'WhatsApp' : channel === 'email' ? 'email' : 'SMS';
+  const noEmail = channel === 'email' && lead.data && !lead.data.lead.email;
+  const all = docs.data ?? [];
+  const allOn = all.length > 0 && all.every((d) => picked.includes(d.id));
+  // "Pick what to send" until something is ticked, then "Send 2 items on WhatsApp".
+  const sendTitle = !picked.length ? 'Pick what to send' : `Send ${picked.length} item${picked.length === 1 ? '' : 's'} on ${channelName}`;
+
   async function send() {
     setBusy(true);
     try {
       await api(`/leads/${id}/brochures`, { method: 'POST', body: { document_ids: picked, channel } });
-      notify('Sent', `${picked.length} item${picked.length === 1 ? '' : 's'} sent on ${channel === 'whatsapp' ? 'WhatsApp' : channel}.`);
+      notify('Sent', `${picked.length} item${picked.length === 1 ? '' : 's'} sent to ${lead.data?.lead.name ?? 'the buyer'} on ${channelName}.`);
       router.back();
     } catch (e) {
       notify('Could not send', errorMessage(e));
@@ -34,7 +41,7 @@ export default function Brochure() {
   return (
     <Screen
       header={<Header title="Send to buyer" subtitle={lead.data ? `${lead.data.lead.name} · ${lead.data.lead.phone_masked}` : undefined} />}
-      footer={<Button title={`Send ${picked.length || ''} item${picked.length === 1 ? '' : 's'}`} icon="send" flex loading={busy} disabled={!picked.length} onPress={send} />}
+      footer={<Button title={sendTitle} icon={picked.length ? 'send' : undefined} flex loading={busy} disabled={!picked.length || !!noEmail} onPress={send} />}
       gap={10}>
       <Segmented
         options={[
@@ -45,7 +52,19 @@ export default function Brochure() {
         value={channel}
         onChange={setChannel}
       />
-      <Label>Choose what to send</Label>
+      {noEmail ? (
+        <Txt size={12} color={colors.amber}>
+          {lead.data?.lead.name} has no email yet. Add it in Edit lead, or send on WhatsApp.
+        </Txt>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <Label>Choose what to send</Label>
+        {all.length > 1 ? (
+          <Txt size={12.5} weight="bold" color={colors.blueText} onPress={() => setPicked(allOn ? [] : all.map((d) => d.id))}>
+            {allOn ? 'Clear' : 'Select all'}
+          </Txt>
+        ) : null}
+      </Row>
       {docs.isLoading ? <Loading /> : null}
       {docs.error ? <ErrorBox error={docs.error} onRetry={docs.refetch} /> : null}
       {docs.data?.map((d) => {

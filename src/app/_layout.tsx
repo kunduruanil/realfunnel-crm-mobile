@@ -11,12 +11,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { DialogHost } from '@/components/Dialog';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-const PUBLIC_SCREENS = ['login', 'otp'];
+const PUBLIC_SCREENS = ['welcome', 'login', 'otp'];
 
 /** Sends a rep without a session to /login, and a rep without a venture to /venture. */
 function Guard() {
@@ -25,6 +26,7 @@ function Guard() {
   useEffect(() => {
     if (!ready) return;
     const first = segments[0] ?? '';
+    if (first === '') return; // the index screen decides (welcome, venture or home)
     if (!user && !PUBLIC_SCREENS.includes(first)) router.replace('/login');
     else if (user && !user.selected_venture_id && !['venture', ...PUBLIC_SCREENS].includes(first)) router.replace('/venture');
   }, [ready, user, segments]);
@@ -49,7 +51,10 @@ export default function RootLayout() {
         <AuthProvider>
           <StatusBar style="light" />
           <Guard />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+            <Stack.Screen name="welcome" options={{ animation: 'fade', contentStyle: { backgroundColor: colors.navy } }} />
+          </Stack>
+          <DialogHost />
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
