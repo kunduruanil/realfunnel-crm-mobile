@@ -14,8 +14,12 @@ export interface Venture {
   name: string;
   location: string | null;
   rera_number: string | null;
+  /** Planned units (admin). Show units_listed instead when the server sends it. */
   total_units: number;
   base_rate: number;
+  /** Units in inventory: the number the Units tab lists. */
+  units_listed?: number | null;
+  units_available?: number | null;
 }
 
 export interface Lead {
@@ -226,4 +230,13 @@ export interface Notification {
   lead_id: number | null;
   read: boolean;
   created_at: string;
+}
+
+/** A lead that already has the typed phone number: GET /leads/by-phone, or the 409 from POST /leads. */
+export interface DuplicateLead {
+  id: number;
+  name: string;
+  stage: string;
+  phone_masked: string;
+  assigned_to_name: string | null;
 }

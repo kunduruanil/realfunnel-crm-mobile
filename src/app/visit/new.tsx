@@ -4,7 +4,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { FleetPicker, type FleetChoice } from '@/components/FleetPicker';
 import { parsePropertyType } from '@/components/LeadForm';
@@ -18,6 +18,16 @@ import type { Lead, LeadIntel, Unit, Visit } from '@/lib/types';
 
 const TIMES = ['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '15:00', '16:00', '17:00'];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** A slot must start at least this many minutes from now, so the buyer has time to get there. */
+const LEAD_MINUTES = 30;
+const BEFORE = [30, 45, 60, 90];
+
+/** "2026-12-6" + "11:00" -> local Date. */
+function at(date: string, slot: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, min] = slot.split(':').map(Number);
+  return new Date(y, m - 1, d, h, min);
+}
 
 function nextDays(n: number) {
   const out: { value: string; label: string }[] = [];
@@ -53,6 +63,12 @@ export default function BookVisit() {
   const [fleet, setFleet] = useState<FleetChoice>({ driver: null, vehicle: null });
   const [picker, setPicker] = useState<'' | 'lead' | 'unit' | 'fleet'>('');
   const [busy, setBusy] = useState(false);
+  // "Now", refreshed every minute, so slots that pass while the screen is open get greyed out.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   // Start with the lead we came from, and its target unit.
   const [presetDone, setPresetDone] = useState(false);
@@ -62,12 +78,18 @@ export default function BookVisit() {
     setUnit(preset.data.target_plot);
   }
 
-  const scheduled = useMemo(() => {
-    const [y, m, d] = date.split('-').map(Number);
-    const [h, min] = slot.split(':').map(Number);
-    return new Date(y, m - 1, d, h, min);
-  }, [date, slot]);
-  const pickupAt = new Date(scheduled.getTime() - before * 60000);
+  // Past times can't be booked (the API refuses them too). Grey them out and fall back to the next open choice.
+  const open = (d: string, t: string) => at(d, t).getTime() >= now + LEAD_MINUTES * 60000;
+  const dayOptions = days.map((d) => ({ ...d, disabled: !TIMES.some((t) => open(d.value, t)) }));
+  const day = dayOptions.find((d) => d.value === date && !d.disabled)?.value ?? dayOptions.find((d) => !d.disabled)!.value;
+  const timeOptions = TIMES.map((t) => ({ value: t, label: timeLabel(t), disabled: !open(day, t) }));
+  const time_ = timeOptions.find((t) => t.value === slot && !t.disabled)?.value ?? timeOptions.find((t) => !t.disabled)!.value;
+  const scheduled = at(day, time_);
+  // A pickup can't be in the past either: offer only lead times that leave at least 10 minutes.
+  const beforeOptions = BEFORE.map((m) => ({ value: m, label: `${m} min before`, disabled: scheduled.getTime() - m * 60000 < now + 10 * 60000 }));
+  const before_ = beforeOptions.find((b) => b.value === before && !b.disabled)?.value ?? beforeOptions.find((b) => !b.disabled)?.value ?? 30;
+  const pickupAt = new Date(scheduled.getTime() - before_ * 60000);
+  const moved = date !== day || slot !== time_;
   const unitKind = unit?.kind ?? (parsePropertyType(lead?.property_type).kind === 'Apartment' ? 'apartment' : 'plot');
 
   async function book() {
@@ -111,8 +133,11 @@ export default function BookVisit() {
         <PickerRow icon="person-outline" title={lead?.name ?? 'Pick the buyer'} subtitle={lead ? `${lead.phone_masked}${lead.dnd ? ' · DND' : ''}` : undefined} onPress={() => setPicker('lead')} />
       </Card>
       <Card label="When">
-        <ChoiceChips options={days} value={date} onChange={setDate} />
-        <ChoiceChips options={TIMES.map((t) => ({ value: t, label: timeLabel(t) }))} value={slot} onChange={setSlot} />
+        <ChoiceChips options={dayOptions} value={day} onChange={setDate} />
+        <ChoiceChips options={timeOptions} value={time_} onChange={setSlot} />
+        <Txt size={11.5} color={moved ? colors.amber : colors.muted}>
+          {moved ? `That time has passed, so we picked the next open slot: ${day === days[0].value ? 'today' : days.find((d) => d.value === day)?.label} at ${timeLabel(time_)}.` : `Booking for ${scheduled.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${timeLabel(time_)}. Slots less than ${LEAD_MINUTES} min away are closed.`}
+        </Txt>
       </Card>
       <Card label="Unit & note">
         <PickerRow
@@ -138,11 +163,7 @@ export default function BookVisit() {
             <Txt size={12} weight="bold">
               Pickup time · {time(pickupAt.toISOString())}
             </Txt>
-            <ChoiceChips
-              options={[30, 45, 60, 90].map((m) => ({ value: m, label: `${m} min before` }))}
-              value={before}
-              onChange={setBefore}
-            />
+            <ChoiceChips options={beforeOptions} value={before_} onChange={setBefore} />
             <Field label="Drop" value={drop} onChangeText={setDrop} icon="flag-outline" placeholder="Venture sales gallery (default)" />
             <PickerRow
               icon="car-outline"

@@ -122,9 +122,15 @@ export default function HoldScreen() {
               small
               loading={busy === 'cancel'}
               onPress={() =>
-                confirm('Release this hold?', `${h.plot.label} goes back to available.`, () =>
-                  run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
-                'Release')
+                confirm(
+                  h.status === 'paid' ? 'Release a paid hold?' : 'Release this hold?',
+                  h.status === 'paid'
+                    ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale and the token must be refunded.`
+                    : `${h.plot.label} goes back to available and the payment link stops working.`,
+                  () => run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
+                  h.status === 'paid' ? 'Release & refund' : 'Release',
+                  { noLabel: 'Keep hold' },
+                )
               }
             />
           ) : null}

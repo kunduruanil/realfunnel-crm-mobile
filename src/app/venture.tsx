@@ -49,7 +49,14 @@ export default function VentureSelect() {
                   {v.name}
                 </Txt>
                 <Txt size={12.5} color={colors.muted}>
-                  {[v.location, `${v.total_units} units`, `from ${inr(v.base_rate)}`].filter(Boolean).join(' · ')}
+                  {[
+                    v.location,
+                    // Same count as the Units tab; older servers only send the planned total.
+                    v.units_listed != null ? `${v.units_available ?? 0} of ${v.units_listed} units available` : `${v.total_units} units`,
+                    `from ${inr(v.base_rate)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Txt>
                 {v.rera_number ? (
                   <Txt size={12} color={colors.muted}>

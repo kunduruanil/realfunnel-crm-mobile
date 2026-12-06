@@ -7,6 +7,7 @@ import { Button, Card, Field, Header, Screen, Txt, notify } from '@/components/u
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { colors } from '@/lib/theme';
+import { mobile10, phoneProblem } from '@/lib/validate';
 
 export default function Login() {
   const { apiUrl, saveApiUrl } = useAuth();
@@ -14,13 +15,21 @@ export default function Login() {
   const [server, setServer] = useState(apiUrl);
   const [showServer, setShowServer] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const problem = phoneProblem(phone);
 
   async function sendOtp() {
+    if (problem) {
+      setSeen(true);
+      notify('Check your number', problem, { tone: 'warning' });
+      return;
+    }
+    const e164 = `+91${mobile10(phone)}`;
     setBusy(true);
     try {
       if (server.trim() !== apiUrl) await saveApiUrl(server);
-      const r = await api<{ sent: boolean; dev_otp?: string }>('/auth/otp/request', { method: 'POST', body: { phone: phone.trim() } });
-      router.push({ pathname: '/otp', params: { phone: phone.trim(), dev: r.dev_otp ?? '' } });
+      const r = await api<{ sent: boolean; dev_otp?: string }>('/auth/otp/request', { method: 'POST', body: { phone: e164 } });
+      router.push({ pathname: '/otp', params: { phone: e164, dev: r.dev_otp ?? '' } });
     } catch (e) {
       notify('Could not send OTP', errorMessage(e));
     } finally {
@@ -33,7 +42,7 @@ export default function Login() {
       header={<Header back={false} eyebrow="REALFUNNEL · FRONTLINE SALES" title="Sign in" subtitle="We'll send a 6-digit code to your phone." />}
       footer={<Button title="Send OTP" onPress={sendOtp} loading={busy} flex />}>
       <Card label="Your phone">
-        <Field value={phone} onChangeText={setPhone} keyboardType="phone-pad" icon="call-outline" placeholder="+91 98765 00000" />
+        <Field value={phone} onChangeText={setPhone} onBlur={() => setSeen(true)} error={seen ? problem : null} keyboardType="phone-pad" icon="call-outline" placeholder="+91 98765 00000" />
         <Txt size={12} color={colors.muted}>
           Demo rep: +919876500000 · OTP 123456 (dev mode)
         </Txt>

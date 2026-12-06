@@ -1,20 +1,16 @@
-/** First screen: decide where to go (login, venture choice or home). */
+/**
+ * First screen: decide where to go. Signed out -> the welcome banner; no venture yet -> venture choice; else Home.
+ * While the saved session loads, the brand screen stays up so the launch goes navy splash -> brand -> app.
+ */
 import { Redirect } from 'expo-router';
-import { View } from 'react-native';
 
-import { Loading } from '@/components/ui';
+import { BrandSplash } from '@/components/Brand';
 import { useAuth } from '@/lib/auth';
-import { colors } from '@/lib/theme';
 
 export default function Index() {
   const { ready, user } = useAuth();
-  if (!ready)
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}>
-        <Loading text="Starting…" />
-      </View>
-    );
-  if (!user) return <Redirect href="/login" />;
+  if (!ready) return <BrandSplash />;
+  if (!user) return <Redirect href="/welcome" />;
   if (!user.selected_venture_id) return <Redirect href="/venture" />;
   return <Redirect href="/home" />;
 }
