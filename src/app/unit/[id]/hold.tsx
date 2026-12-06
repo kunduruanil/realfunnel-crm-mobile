@@ -10,6 +10,9 @@ import { inr } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Hold, Lead, LeadIntel, Unit } from '@/lib/types';
 
+/** Smallest token amount (INR) a rep may hold a unit for. */
+const MIN_TOKEN = 50000;
+
 export default function TokenHold() {
   const { id, leadId } = useLocalSearchParams<{ id: string; leadId?: string }>();
   const qc = useQueryClient();
@@ -29,11 +32,20 @@ export default function TokenHold() {
       notify('Pick the buyer', 'Choose who the unit is held for.');
       return;
     }
+    const value = Number(amount.replace(/\D/g, ''));
+    if (!value) {
+      notify('Enter a token amount', `The token must be at least ${inr(MIN_TOKEN)}.`);
+      return;
+    }
+    if (value < MIN_TOKEN) {
+      notify('Token amount too low', `The token must be at least ${inr(MIN_TOKEN)}.`);
+      return;
+    }
     setBusy(true);
     try {
       const h = await api<Hold>(`/plots/${id}/holds`, {
         method: 'POST',
-        body: { lead_id: lead.id, amount: Number(amount.replace(/\D/g, '')) || 50000, payment_mode: mode, include_loan_link: loanLink },
+        body: { lead_id: lead.id, amount: value, payment_mode: mode, include_loan_link: loanLink },
       });
       for (const k of [['plots'], ['plot', id], ['home'], ['lead', String(lead.id)]]) qc.invalidateQueries({ queryKey: k });
       router.replace({ pathname: '/hold/[id]', params: { id: h.id } });
@@ -55,7 +67,7 @@ export default function TokenHold() {
         <PickerRow icon="person-outline" title={lead ? lead.name : 'Pick the buyer'} subtitle={lead?.phone_masked} onPress={() => setPicking(true)} />
       </Card>
       <Card label="Token">
-        <Field label="Amount (₹)" value={amount} onChangeText={setAmount} keyboardType="number-pad" hint="100% refundable if the deal doesn't go ahead." />
+        <Field label="Amount (₹)" value={amount} onChangeText={setAmount} keyboardType="number-pad" hint={`Minimum ${inr(MIN_TOKEN)}. 100% refundable if the deal doesn't go ahead.`} />
         <Segmented
           options={[
             { value: 'gateway_link', label: 'Payment link' },
