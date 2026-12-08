@@ -1,3 +1,5 @@
+import type { UnitKind } from '@/lib/units';
+
 /** Shapes of the FastAPI responses the app uses (see the API's /docs page). */
 
 export interface User {
@@ -51,11 +53,11 @@ export interface Step {
   state: 'done' | 'now' | 'todo' | 'skipped' | string;
 }
 
-/** A sellable unit: an open plot or an apartment (the API calls both "plots"). */
+/** A sellable unit: an open plot, an apartment or a villa (the API calls them all "plots"). */
 export interface Unit {
   id: number;
   venture_id: number;
-  kind: 'plot' | 'apartment';
+  kind: UnitKind;
   label: string;
   tower: string;
   floor: number | null;
@@ -111,7 +113,7 @@ export interface Call {
 export interface LoanCheck {
   id: number;
   lead_id: number;
-  property_type: 'plot' | 'apartment';
+  property_type: UnitKind;
   plot_id: number | null;
   cibil_score: number | null;
   bank: string;

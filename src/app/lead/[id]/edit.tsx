@@ -1,15 +1,16 @@
 /**
- * Edit lead: switch Plot <-> Apartment (BHK), target unit, budget, stage, contact details and DND.
+ * Edit lead: switch between Plot, Apartment and Villa (BHK), target unit, budget, stage, contact details and DND.
  * PATCH /leads/{id}. Switching type clears a target unit of the other kind (the API does this too).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
-import { PropertyTypePicker, parsePropertyType, propertyTypeText, type Kind } from '@/components/LeadForm';
+import { PropertyTypePicker, parsePropertyType, propertyTypeText, unitKindOf, type Kind } from '@/components/LeadForm';
 import { UnitPicker } from '@/components/UnitPicker';
 import { Button, Card, ChoiceChips, ErrorBox, Field, Header, Loading, PickerRow, Row, Screen, Toggle, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { aUnit, unitIcon } from '@/lib/units';
 import { STAGE_LABELS, inr, parseAmount } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { LeadIntel, Unit } from '@/lib/types';
@@ -54,12 +55,11 @@ export default function EditLead() {
     setLoadedFrom(d);
   }
 
-  const unitKind = kind === 'Apartment' ? 'apartment' : kind === 'Plot' ? 'plot' : null;
+  const unitKind = unitKindOf(kind);
 
   function changeKind(k: Kind) {
     setKind(k);
-    const nk = k === 'Apartment' ? 'apartment' : k === 'Plot' ? 'plot' : null;
-    if (unit && nk && unit.kind !== nk) setUnit(null); // the old unit no longer fits
+    if (unit && unit.kind !== unitKindOf(k)) setUnit(null); // the old unit no longer fits
   }
 
   async function save() {
@@ -123,14 +123,12 @@ export default function EditLead() {
                 </Txt>
               </Card>
             ) : null}
-            {unitKind ? (
-              <PickerRow
-                icon={unitKind === 'plot' ? 'grid-outline' : 'business-outline'}
-                title={unit ? unit.label : 'Target unit: not set'}
-                subtitle={unit ? inr(unit.price) : `Pick ${unitKind === 'plot' ? 'a plot' : 'an apartment'}`}
-                onPress={() => setPicking(true)}
-              />
-            ) : null}
+            <PickerRow
+              icon={unitIcon(unitKind)}
+              title={unit ? unit.label : 'Target unit: not set'}
+              subtitle={unit ? inr(unit.price) : `Pick ${aUnit(unitKind)}`}
+              onPress={() => setPicking(true)}
+            />
             <Row gap={10}>
               <Field label="Budget from" value={bMin} onChangeText={setBMin} placeholder="₹ 60 L" style={{ flex: 1 }} />
               <Field label="Budget to" value={bMax} onChangeText={setBMax} placeholder="₹ 80 L" style={{ flex: 1 }} />

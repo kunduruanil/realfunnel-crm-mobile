@@ -1,5 +1,5 @@
 /**
- * Loan & CIBIL check for a plot or an apartment, then a Razorpay payment link to the buyer.
+ * Loan & CIBIL check for a plot, an apartment or a villa, then a Razorpay payment link to the buyer.
  * POST /leads/{id}/loan-checks, GET /loan/banks, POST /loan-checks/{id}/send-link
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import { inr, parseAmount, rupees } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Bank, LeadIntel, LoanCheck, Unit } from '@/lib/types';
+import { aUnit, isHomeLoan, kindFromText, unitIcon, type UnitKind } from '@/lib/units';
 
 export default function LoanCheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,7 +21,7 @@ export default function LoanCheckScreen() {
   const intel = useQuery({ queryKey: ['lead', id], queryFn: () => api<LeadIntel>(`/leads/${id}`) });
   const banks = useQuery({ queryKey: ['banks'], queryFn: () => api<Bank[]>('/loan/banks') });
 
-  const [type, setType] = useState<'plot' | 'apartment'>('plot');
+  const [type, setType] = useState<UnitKind>('plot');
   const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
   const [price, setPrice] = useState('');
   const [bank, setBank] = useState('HDFC Bank');
@@ -37,13 +38,13 @@ export default function LoanCheckScreen() {
     if (d.target_plot) {
       setType(d.target_plot.kind);
       setUnit(d.target_plot);
-    } else if ((d.lead.property_type ?? '').toLowerCase().match(/apartment|flat|bhk/)) setType('apartment');
+    } else setType(kindFromText(d.lead.property_type));
     setInit(true);
   }
 
-  const tenures = type === 'plot' ? [10, 15, 20] : [10, 15, 20, 25, 30];
+  const tenures = isHomeLoan(type) ? [10, 15, 20, 25, 30] : [10, 15, 20];
 
-  function changeType(t: 'plot' | 'apartment') {
+  function changeType(t: UnitKind) {
     setType(t);
     if (unit && unit.kind !== t) setUnit(null);
     if (t === 'plot' && tenure > 20) setTenure(20);
@@ -53,10 +54,10 @@ export default function LoanCheckScreen() {
   async function run() {
     const body: Record<string, unknown> = { property_type: type, bank, tenure_years: tenure };
     if (unit) body.plot_id = unit.id;
-    else if (type === 'apartment') {
+    else if (isHomeLoan(type)) {
       const p = parseAmount(price);
       if (!p) {
-        notify('Price needed', 'Pick an apartment unit or type the agreed price, e.g. 92 L.');
+        notify('Price needed', `Pick ${aUnit(type)} from the inventory or type the agreed price, e.g. ${type === 'villa' ? '1.7 Cr' : '92 L'}.`);
         return;
       }
       body.price = p;
@@ -103,19 +104,26 @@ export default function LoanCheckScreen() {
             options={[
               { value: 'plot', label: 'Plot' },
               { value: 'apartment', label: 'Apartment' },
+              { value: 'villa', label: 'Villa' },
             ]}
             value={type}
             onChange={changeType}
           />
           <Card label="Property">
             <PickerRow
-              icon={type === 'plot' ? 'grid-outline' : 'business-outline'}
-              title={unit ? unit.label : type === 'plot' ? 'Pick a plot' : 'Pick an apartment (optional)'}
+              icon={unitIcon(type)}
+              title={unit ? unit.label : `Pick ${aUnit(type)}${isHomeLoan(type) ? ' (optional)' : ''}`}
               subtitle={unit ? `Price ${inr(unit.price)} from the inventory` : undefined}
               onPress={() => setPicking(true)}
             />
-            {type === 'apartment' && !unit ? (
-              <Field label="Agreed apartment price" value={price} onChangeText={setPrice} placeholder="₹ 92 L" hint="For a flat that is not in the inventory." />
+            {isHomeLoan(type) && !unit ? (
+              <Field
+                label={`Agreed ${type} price`}
+                value={price}
+                onChangeText={setPrice}
+                placeholder={type === 'villa' ? '₹ 1.7 Cr' : '₹ 92 L'}
+                hint={`For ${aUnit(type)} that is not in the inventory.`}
+              />
             ) : null}
           </Card>
           <Card label="CIBIL score">

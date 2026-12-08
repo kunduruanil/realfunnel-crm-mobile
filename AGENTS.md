@@ -47,6 +47,6 @@ RealFunnel Frontline Sales app. Backend: `kunduruanil/realfunnel-crm-api`, Mobil
 - All network calls go through `api()` in `src/lib/api.ts`; response shapes live in `src/lib/types.ts`. Check field names against the API's `/docs` before using them.
 - Build screens from `src/components/ui.tsx` (Header, Screen, Card, Button, Field, Chip, Steps, Sheet). Colours and fonts come from `src/lib/theme.ts` (taken from the Figma file); don't hardcode new colours.
 - Reads use TanStack Query `useQuery`; after a write, `invalidateQueries` for the lists it changes.
-- Units: `/plots` serves plots and apartments (`kind`). Visits: pickup uses the builder's own drivers and cabs (`/visits/fleet`).
+- Units: `/plots` serves plots, apartments and villas (`kind`; helpers in `src/lib/units.ts`). Visits: pickup uses the builder's own drivers and cabs (`/visits/fleet`).
 - Don't call `setState` inside `useEffect` to copy loaded data into a form (lint rule `react-hooks/set-state-in-effect`); set it during render once the data arrives, or when a sheet opens.
 - Before committing: `npx tsc --noEmit` and `npx expo lint` must pass.

@@ -7,11 +7,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 
 import { FleetPicker, type FleetChoice } from '@/components/FleetPicker';
-import { parsePropertyType } from '@/components/LeadForm';
+import { parsePropertyType, unitKindOf } from '@/components/LeadForm';
 import { LeadPicker } from '@/components/LeadPicker';
 import { UnitPicker } from '@/components/UnitPicker';
 import { Button, Card, ChoiceChips, Field, Header, PickerRow, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { unitIcon } from '@/lib/units';
 import { inr, time } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Lead, LeadIntel, Unit, Visit } from '@/lib/types';
@@ -90,7 +91,7 @@ export default function BookVisit() {
   const before_ = beforeOptions.find((b) => b.value === before && !b.disabled)?.value ?? beforeOptions.find((b) => !b.disabled)?.value ?? 30;
   const pickupAt = new Date(scheduled.getTime() - before_ * 60000);
   const moved = date !== day || slot !== time_;
-  const unitKind = unit?.kind ?? (parsePropertyType(lead?.property_type).kind === 'Apartment' ? 'apartment' : 'plot');
+  const unitKind = unit?.kind ?? unitKindOf(parsePropertyType(lead?.property_type).kind);
 
   async function book() {
     if (!lead) return notify('Pick the buyer', 'Choose who is visiting.');
@@ -141,7 +142,7 @@ export default function BookVisit() {
       </Card>
       <Card label="Unit & note">
         <PickerRow
-          icon={unitKind === 'plot' ? 'grid-outline' : 'business-outline'}
+          icon={unitIcon(unitKind)}
           title={unit ? unit.label : 'No unit (general tour)'}
           subtitle={unit ? inr(unit.price) : 'Defaults to the lead’s target unit'}
           onPress={() => setPicker('unit')}

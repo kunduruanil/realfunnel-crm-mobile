@@ -1,4 +1,4 @@
-/** Unit Detail (plot or apartment): price breakdown, loan split, documents, interested buyers. GET /plots/{id} */
+/** Unit Detail (plot, apartment or villa): price breakdown, loan split, documents, interested buyers. GET /plots/{id} */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -33,11 +33,17 @@ export default function UnitDetail() {
     <Button title={u?.status === 'sold' ? 'Sold' : 'On hold'} kind="secondary" disabled flex />
   );
 
+  const eyebrow = !u
+    ? 'UNIT'
+    : u.kind === 'apartment'
+      ? `APARTMENT · TOWER ${u.tower || '-'} · FLOOR ${u.floor ?? '-'}`
+      : `${u.kind.toUpperCase()} · ${u.facing.toUpperCase()} FACING`;
+
   return (
     <Screen
       header={
         <Header
-          eyebrow={u ? (u.kind === 'plot' ? `PLOT · ${u.facing.toUpperCase()} FACING` : `APARTMENT · TOWER ${u.tower || '-'} · FLOOR ${u.floor ?? '-'}`) : 'UNIT'}
+          eyebrow={eyebrow}
           title={u?.label ?? 'Unit'}
           subtitle={u ? `${u.area_label}${u.road_ft ? ` · ${u.road_ft} ft road` : ''} · ${u.status}` : undefined}
         />
@@ -51,7 +57,14 @@ export default function UnitDetail() {
         <>
           <Card label="Price breakdown">
             <KV k={`Base rate (per ${d.price_breakdown.rate_unit})`} v={rupees(d.price_breakdown.base_rate)} />
-            <KV k="Area" v={d.price_breakdown.area_label} />
+            {u.kind === 'villa' ? (
+              <>
+                <KV k="Built-up area" v={`${groupIN(u.area_sqft ?? 0)} sq ft${u.config ? ` · ${u.config}` : ''}`} />
+                <KV k="Land" v={`${groupIN(u.area_sqyd ?? 0)} sq yd`} />
+              </>
+            ) : (
+              <KV k="Area" v={d.price_breakdown.area_label} />
+            )}
             <KV k="Premiums & discounts" v={d.price_breakdown.premiums_and_discounts} />
             <Row style={{ justifyContent: 'space-between', paddingTop: 4 }}>
               <Txt weight="bold">Total</Txt>

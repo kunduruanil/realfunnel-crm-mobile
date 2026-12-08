@@ -1,6 +1,6 @@
 /**
- * Unit Grid: plots or apartments with status counts.
- * GET /plots?property_type=plot|apartment&status=&tower=&config=
+ * Unit Grid: plots, apartments or villas with status counts.
+ * GET /plots?property_type=plot|apartment|villa&status=&tower=&config=
  */
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -12,10 +12,11 @@ import { api } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Unit } from '@/lib/types';
+import { UNIT_KINDS, unitsNoun, type UnitKind } from '@/lib/units';
 
 interface Grid {
   venture: { id: number; name: string } | null;
-  property_type: 'plot' | 'apartment';
+  property_type: UnitKind;
   counts: { all: number; available: number; hold: number; sold: number };
   towers: string[];
   configs: string[];
@@ -35,10 +36,10 @@ function Tile({ u }: { u: Unit }) {
       onPress={() => router.push({ pathname: '/unit/[id]', params: { id: u.id } })}
       style={({ pressed }) => ({ width: '31.5%', backgroundColor: bg, borderRadius: 12, padding: 10, gap: 2, opacity: pressed ? 0.8 : 1 })}>
       <Txt size={14} weight="bold" color={fg}>
-        {u.kind === 'plot' ? `#${u.number}` : `${u.tower ? `${u.tower}-` : ''}${u.number}`}
+        {u.kind === 'apartment' ? `${u.tower ? `${u.tower}-` : ''}${u.number}` : `#${u.number}`}
       </Txt>
       <Txt size={11} color={fg} numberOfLines={1}>
-        {u.kind === 'plot' ? `${u.area_sqyd} sq yd` : u.config ?? `${u.area_sqft} sq ft`}
+        {u.kind === 'plot' ? `${u.area_sqyd} sq yd` : u.kind === 'villa' ? `${u.config ?? ''} · ${u.area_sqyd} yd`.replace(/^ · /, '') : u.config ?? `${u.area_sqft} sq ft`}
       </Txt>
       <Txt size={11.5} weight="semibold" color={fg}>
         {inr(u.price)}
@@ -48,7 +49,7 @@ function Tile({ u }: { u: Unit }) {
 }
 
 export default function Units() {
-  const [type, setType] = useState<'plot' | 'apartment'>('plot');
+  const [type, setType] = useState<UnitKind>('plot');
   const [status, setStatus] = useState('');
   const [tower, setTower] = useState('');
   const [config, setConfig] = useState('');
@@ -59,7 +60,7 @@ export default function Units() {
   });
   const g = q.data;
 
-  function switchType(t: 'plot' | 'apartment') {
+  function switchType(t: UnitKind) {
     setType(t);
     setTower('');
     setConfig('');
@@ -81,10 +82,7 @@ export default function Units() {
       onRefresh={q.refetch}
       gap={10}>
       <Segmented
-        options={[
-          { value: 'plot', label: 'Plots' },
-          { value: 'apartment', label: 'Apartments' },
-        ]}
+        options={UNIT_KINDS}
         value={type}
         onChange={switchType}
       />
@@ -107,7 +105,7 @@ export default function Units() {
 
       {q.isLoading ? <Loading /> : null}
       {q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> : null}
-      {g && !g.venture ? <Empty text={`None of your ventures sells ${type === 'plot' ? 'plots' : 'apartments'}.`} /> : null}
+      {g && !g.venture ? <Empty text={`None of your ventures sells ${unitsNoun(type)}.`} /> : null}
       {g?.venture && !g.items.length ? <Empty text="No units match these filters." /> : null}
 
       {groups.map((grp, i) => (
