@@ -14,3 +14,6 @@ export default function Index() {
   if (!user.selected_venture_id) return <Redirect href="/venture" />;
   return <Redirect href="/home" />;
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

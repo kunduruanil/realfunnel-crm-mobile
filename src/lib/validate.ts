@@ -16,6 +16,21 @@ export function phoneProblem(text: string): string | null {
   return null;
 }
 
+/** Problem with an optional second number (spouse, office, landline), or null when it is empty or looks valid. */
+export function altPhoneProblem(text: string, mainPhone?: string): string | null {
+  const d = text.replace(/\D/g, '');
+  if (!d || d === '91') return null;
+  if (d.length < 10) return 'Number is too short: enter all 10 digits.';
+  if (mainPhone && d.slice(-10) === mainPhone.replace(/\D/g, '').slice(-10)) return 'Same as the phone above.';
+  return null;
+}
+
+/** The second number to send to the API: null when left empty. */
+export function altPhoneValue(text: string): string | null {
+  const d = text.replace(/\D/g, '');
+  return !d || d === '91' ? null : text.trim();
+}
+
 /** Problem with an optional email, or null when it is empty or looks valid. */
 export function emailProblem(text: string): string | null {
   const t = text.trim();

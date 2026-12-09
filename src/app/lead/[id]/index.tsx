@@ -90,6 +90,7 @@ export default function LeadIntelScreen() {
                 <Steps steps={d.steps} />
               </Card>
               <Card label="Extracted intent">
+                {l.alt_phone ? <KV k="Alternate phone" v={l.alt_phone.replace(/\d{5}$/, 'XXXXX')} /> : null}
                 <KV k="Looking for" v={l.property_type ?? '—'} />
                 <KV k="Budget" v={budget(l.budget_min, l.budget_max)} />
                 <KV k="Summary" v={l.summary ?? '—'} />
@@ -104,7 +105,7 @@ export default function LeadIntelScreen() {
               {d.token_hold ? (
                 <Card tone="amber" label="Token hold" onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.token_hold!.id } })}>
                   <Txt weight="bold">
-                    {d.token_hold.plot.label} · {d.token_hold.status.replace('_', ' ')}
+                    {d.token_hold.plot?.label ?? 'Unit'} · {d.token_hold.status.replace('_', ' ')}
                   </Txt>
                   <Txt size={12.5} color={colors.amber}>
                     Expires {dayTime(d.token_hold.expires_at)} · tap to open
@@ -204,3 +205,6 @@ export default function LeadIntelScreen() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

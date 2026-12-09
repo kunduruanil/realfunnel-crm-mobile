@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { Button, Card, ErrorBox, Field, Header, KV, Loading, Screen, Toggle, notify } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { SHOW_DEV_TOOLS, api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { User, Venture } from '@/lib/types';
 
@@ -86,7 +86,7 @@ export default function ProfileScreen() {
           </Card>
           <Card label="Work">
             <KV k="Venture" v={venture?.name ?? '—'} />
-            <KV k="Server" v={apiUrl} />
+            {SHOW_DEV_TOOLS ? <KV k="Server" v={apiUrl} /> : null}
             <Button title="Switch venture" kind="secondary" small onPress={() => router.push('/venture')} />
           </Card>
           <Button title="Log out" kind="danger" icon="log-out-outline" onPress={logout} />
@@ -95,3 +95,6 @@ export default function ProfileScreen() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

@@ -117,3 +117,6 @@ export default function Home() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

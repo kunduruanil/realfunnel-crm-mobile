@@ -7,6 +7,12 @@
  * The server address comes from EXPO_PUBLIC_API_URL in .env, and can be changed on the login screen.
  */
 
+/**
+ * Developer tools (server address on the login screen, demo login hint, server in errors) show only in development
+ * (`npx expo start`) or when EXPO_PUBLIC_SHOW_SERVER=1. Builds for testers and the stores hide them.
+ */
+export const SHOW_DEV_TOOLS = __DEV__ || process.env.EXPO_PUBLIC_SHOW_SERVER === '1';
+
 /** Default server: EXPO_PUBLIC_API_URL from .env, else the shared dev server on EC2. */
 export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://mobileapi.realfunnel.org').replace(/\/+$/, '');
 
@@ -78,6 +84,7 @@ function readableError(data: unknown, status: number): string {
 }
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+  const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 20000);
   let res: Response;
@@ -86,14 +93,20 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
       method: opts.method ?? 'GET',
       headers: {
         Accept: 'application/json',
-        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        // FormData (file uploads) sets its own multipart Content-Type with the boundary.
+        ...(opts.body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: controller.signal,
     });
   } catch {
-    throw new ApiError(0, `Can't reach the server at ${baseUrl}. Check that the API is running and the address is right.`);
+    throw new ApiError(
+      0,
+      SHOW_DEV_TOOLS
+        ? `Can't reach the server at ${baseUrl}. Check that the API is running and the address is right.`
+        : 'Could not connect. Check your internet connection and try again.',
+    );
   } finally {
     clearTimeout(timer);
   }

@@ -1,11 +1,12 @@
 /**
- * Marketing Studio: pick voiceover language and formats, start a render, and follow the jobs.
- * GET /studio/options, GET/POST /studio/jobs, POST /studio/jobs/{id}/advance|retry
+ * Marketing Studio: upload site progress, pick voiceover language and formats, start a render, and follow the jobs.
+ * GET /studio/options, GET/POST /studio/context, GET/POST /studio/jobs, POST /studio/jobs/{id}/advance|retry
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { StudioUploads } from '@/components/StudioUploads';
 import { Button, Card, ChoiceChips, Chip, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Steps, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { ago } from '@/lib/format';
@@ -57,7 +58,9 @@ export default function Studio() {
       onRefresh={() => {
         jobs.refetch();
         opts.refetch();
+        qc.invalidateQueries({ queryKey: ['studio-context'] });
       }}>
+      <StudioUploads />
       {opts.isLoading ? <Loading /> : null}
       {opts.error ? <ErrorBox error={opts.error} onRetry={opts.refetch} /> : null}
       {opts.data ? (
@@ -114,3 +117,6 @@ export default function Studio() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

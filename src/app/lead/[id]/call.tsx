@@ -126,3 +126,6 @@ export default function CallScreen() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

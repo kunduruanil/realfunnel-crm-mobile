@@ -50,6 +50,14 @@
             "usesCleartextTraffic": true
           }
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "RealFunnel uses your photos so you can upload site progress pictures and videos to Marketing Studio.",
+          "cameraPermission": "RealFunnel uses the camera so you can take site progress photos for Marketing Studio.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

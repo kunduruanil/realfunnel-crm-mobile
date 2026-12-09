@@ -10,7 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { SOURCES, STAGE_LABELS, inr, parseAmount } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { DuplicateLead, Lead } from '@/lib/types';
-import { emailProblem, mobile10, phoneProblem } from '@/lib/validate';
+import { altPhoneProblem, altPhoneValue, emailProblem, mobile10, phoneProblem } from '@/lib/validate';
 
 /** Ask whether to open the lead that already has this number (no second lead is created). */
 function showDuplicate(d: DuplicateLead) {
@@ -30,8 +30,9 @@ export default function AddLead() {
   const looksLikePhone = !!q && /^[+\d\s-]{5,}$/.test(q);
   const [name, setName] = useState(q && !looksLikePhone ? q : '');
   const [phone, setPhone] = useState(looksLikePhone ? q! : '+91');
+  const [altPhone, setAltPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [source, setSource] = useState('Website');
+  const [source, setSource] = useState('Meta Ads');
   const [kind, setKind] = useState<Kind>('Plot');
   const [bhk, setBhk] = useState('');
   const [bMin, setBMin] = useState('');
@@ -47,6 +48,7 @@ export default function AddLead() {
   const errors = {
     name: name.trim().length < 2 ? 'Enter the buyer’s name.' : null,
     phone: phoneProblem(phone),
+    altPhone: altPhoneProblem(altPhone, phone),
     email: emailProblem(email),
     bMin: bMin && min === null ? 'Write it like 60 L, 1.2 Cr or 6000000.' : null,
     bMax: bMax && max === null ? 'Write it like 90 L, 1.2 Cr or 9000000.' : min !== null && max !== null && max < min ? 'Should be more than “Budget from”.' : null,
@@ -64,10 +66,10 @@ export default function AddLead() {
   const existing = ten ? (dup.data?.lead ?? null) : null;
 
   async function save() {
-    setSeen({ name: true, phone: true, email: true, bMin: true, bMax: true });
+    setSeen({ name: true, phone: true, altPhone: true, email: true, bMin: true, bMax: true });
     const first = (Object.keys(errors) as (keyof typeof errors)[]).find((k) => errors[k]);
     if (first) {
-      const what = { name: 'Name', phone: 'Phone', email: 'Email', bMin: 'Budget', bMax: 'Budget' }[first];
+      const what = { name: 'Name', phone: 'Phone', altPhone: 'Alternate phone', email: 'Email', bMin: 'Budget', bMax: 'Budget' }[first];
       notify(`Check the ${what.toLowerCase()}`, errors[first]!, { tone: 'warning' });
       return;
     }
@@ -80,6 +82,7 @@ export default function AddLead() {
           venture_id: user?.selected_venture_id,
           name: name.trim(),
           phone: `+91${ten}`,
+          alt_phone: altPhoneValue(altPhone),
           email: email.trim() || null,
           source,
           channel: 'Manual',
@@ -129,6 +132,16 @@ export default function AddLead() {
             ) : null
           }
         />
+        <Field
+          label="Alternate phone"
+          value={altPhone}
+          onChangeText={setAltPhone}
+          onBlur={() => touch('altPhone')}
+          error={shown('altPhone')}
+          icon="call-outline"
+          keyboardType="phone-pad"
+          placeholder="Optional: spouse, office or landline"
+        />
         <Field label="Email" value={email} onChangeText={setEmail} onBlur={() => touch('email')} error={shown('email')} icon="mail-outline" placeholder="Optional" keyboardType="email-address" autoCapitalize="none" />
       </Card>
       <Card label="Where from">
@@ -153,3 +166,6 @@ export default function AddLead() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';

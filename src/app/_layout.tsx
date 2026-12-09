@@ -12,10 +12,14 @@ import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DialogHost } from '@/components/Dialog';
+import { ScreenError } from '@/components/ScreenError';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
+
+/** A screen that throws while drawing shows ScreenError instead of closing the app. */
+export const ErrorBoundary = ScreenError;
 
 const PUBLIC_SCREENS = ['welcome', 'login', 'otp'];
 

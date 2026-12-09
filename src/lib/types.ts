@@ -30,6 +30,7 @@ export interface Lead {
   name: string;
   phone: string;
   phone_masked: string;
+  alt_phone?: string | null;
   email: string | null;
   source: string;
   channel: string | null;
@@ -87,7 +88,8 @@ export interface LeadIntel {
     down_payment: number | null;
     bank: string | null;
   };
-  token_hold: Hold | null;
+  /** Latest hold on the lead. `plot` and `amount` are missing on API servers older than 9 Dec 2026. */
+  token_hold: { id: number; status: string; expires_at: string; amount?: number; plot?: Unit | null } | null;
 }
 
 export interface Message {

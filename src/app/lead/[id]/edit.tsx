@@ -14,7 +14,7 @@ import { aUnit, unitIcon } from '@/lib/units';
 import { STAGE_LABELS, inr, parseAmount } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { LeadIntel, Unit } from '@/lib/types';
-import { emailProblem } from '@/lib/validate';
+import { altPhoneProblem, altPhoneValue, emailProblem } from '@/lib/validate';
 
 export default function EditLead() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,6 +26,8 @@ export default function EditLead() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [emailSeen, setEmailSeen] = useState(false);
+  const [altPhone, setAltPhone] = useState('');
+  const [altSeen, setAltSeen] = useState(false);
   const [kind, setKind] = useState<Kind>('Plot');
   const [bhk, setBhk] = useState('');
   const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
@@ -45,6 +47,7 @@ export default function EditLead() {
     const pt = parsePropertyType(l.property_type);
     setName(l.name);
     setEmail(l.email ?? '');
+    setAltPhone(l.alt_phone ?? '');
     setKind(pt.kind);
     setBhk(pt.bhk);
     setUnit(d.target_plot);
@@ -63,6 +66,12 @@ export default function EditLead() {
   }
 
   async function save() {
+    const altProblem = altPhoneProblem(altPhone, q.data?.lead.phone);
+    if (altProblem) {
+      setAltSeen(true);
+      notify('Check the alternate phone', altProblem, { tone: 'warning' });
+      return;
+    }
     if (emailProblem(email)) {
       setEmailSeen(true);
       notify('Check the email', emailProblem(email)!, { tone: 'warning' });
@@ -79,6 +88,7 @@ export default function EditLead() {
       const body: Record<string, unknown> = {
         name: name.trim(),
         email: email.trim() || null,
+        alt_phone: altPhoneValue(altPhone),
         property_type: propertyTypeText(kind, bhk),
         target_plot_id: unit?.id ?? null,
         budget_min: min,
@@ -139,6 +149,16 @@ export default function EditLead() {
           </Card>
           <Card label="Contact">
             <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
+            <Field
+              label="Alternate phone"
+              value={altPhone}
+              onChangeText={setAltPhone}
+              onBlur={() => setAltSeen(true)}
+              error={altSeen ? altPhoneProblem(altPhone, q.data?.lead.phone) : null}
+              icon="call-outline"
+              keyboardType="phone-pad"
+              placeholder="Optional: spouse, office or landline"
+            />
             <Field label="Email" value={email} onChangeText={setEmail} onBlur={() => setEmailSeen(true)} error={emailSeen ? emailProblem(email) : null} icon="mail-outline" keyboardType="email-address" autoCapitalize="none" />
             <Toggle label="Do not disturb" subtitle="No calls or WhatsApp; visits can’t have a pickup." value={dnd} onChange={setDnd} />
             <Txt size={12} weight="bold">
@@ -171,3 +191,6 @@ export default function EditLead() {
     </Screen>
   );
 }
+
+/** Show a message instead of closing the app if this screen fails to draw. */
+export { ScreenError as ErrorBoundary } from '@/components/ScreenError';
