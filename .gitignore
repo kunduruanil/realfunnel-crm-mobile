@@ -47,3 +47,14 @@ example
 
 # test screenshots
 screenshots-tmp/
+
+# Secrets never go in the repo (see README, Secrets)
+.env.*
+!.env.example
+*.pem
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+google-service-account*.json
