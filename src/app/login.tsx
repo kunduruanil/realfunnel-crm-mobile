@@ -1,4 +1,8 @@
-/** Login: phone number -> OTP. In development builds the server address can be changed here too. */
+/**
+ * Login: phone number -> OTP. The server finds the rep's company from the number; a number registered with more than
+ * one company gets a "Which company?" sheet, and the choice is sent as X-Org. In development builds the server address
+ * can be changed here too.
+ */
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -8,11 +12,19 @@ import {
   Card,
   Field,
   Header,
+  PickerRow,
   Screen,
+  Sheet,
   Txt,
   notify,
 } from "@/components/ui";
-import { SHOW_DEV_TOOLS, api, errorMessage } from "@/lib/api";
+import {
+  SHOW_DEV_TOOLS,
+  api,
+  errorMessage,
+  orgChoices,
+  type OrgChoice,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors } from "@/lib/theme";
 import { mobile10, phoneProblem } from "@/lib/validate";
@@ -24,7 +36,32 @@ export default function Login() {
   const [showServer, setShowServer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState(false);
+  const [choices, setChoices] = useState<OrgChoice[] | null>(null);
   const problem = phoneProblem(phone);
+
+  /** Ask for the code; `org` is the company picked in the sheet (sent as X-Org). */
+  async function request(e164: string, org?: OrgChoice) {
+    const r = await api<{ sent: boolean; dev_otp?: string; org?: string | null }>(
+      "/auth/otp/request",
+      { method: "POST", body: { phone: e164 }, headers: org ? { "X-Org": org.slug } : undefined },
+    );
+    setChoices(null);
+    router.push({
+      pathname: "/otp",
+      params: { phone: e164, dev: r.dev_otp ?? "", org: org?.slug ?? r.org ?? "", orgName: org?.name ?? "" },
+    });
+  }
+
+  async function pickOrg(org: OrgChoice) {
+    setBusy(true);
+    try {
+      await request(`+91${mobile10(phone)}`, org);
+    } catch (e) {
+      notify("Could not send OTP", errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function sendOtp() {
     if (problem) {
@@ -36,16 +73,11 @@ export default function Login() {
     setBusy(true);
     try {
       if (server.trim() !== apiUrl) await saveApiUrl(server);
-      const r = await api<{ sent: boolean; dev_otp?: string }>(
-        "/auth/otp/request",
-        { method: "POST", body: { phone: e164 } },
-      );
-      router.push({
-        pathname: "/otp",
-        params: { phone: e164, dev: r.dev_otp ?? "" },
-      });
+      await request(e164);
     } catch (e) {
-      notify("Could not send OTP", errorMessage(e));
+      const orgs = orgChoices(e);
+      if (orgs) setChoices(orgs);
+      else notify("Could not send OTP", errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -106,6 +138,21 @@ export default function Login() {
           )}
         </Card>
       ) : null}
+      <Sheet
+        visible={!!choices}
+        onClose={() => setChoices(null)}
+        title="Which company?"
+        subtitle="This number is registered with more than one company. Choose the one to sign in to."
+      >
+        {(choices ?? []).map((o) => (
+          <PickerRow
+            key={o.slug}
+            icon="business-outline"
+            title={o.name}
+            onPress={busy ? undefined : () => pickOrg(o)}
+          />
+        ))}
+      </Sheet>
     </Screen>
   );
 }
