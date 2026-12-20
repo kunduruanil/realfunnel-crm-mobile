@@ -45,6 +45,7 @@ Docs: https://docs.expo.dev/eas/index.md
 RealFunnel Frontline Sales app. Backend: `kunduruanil/realfunnel-crm-api`, Mobile CRM API on port 8000 (`/docs` lists every endpoint).
 
 - Login: the API finds the rep's company (organization database) from the phone number. A number in several companies gets a 409 with `organizations`; `login.tsx` shows "Which company?" and sends the choice as `X-Org` on `/auth/otp/request` and `/auth/otp/verify` (`otp.tsx`). The token then carries the company.
+- Phone notifications: `src/lib/push.ts` (Android channel `alerts`, permission, Expo push token -> `PUT /profile/push-token`) and `src/lib/usePush.ts` (register after login, open the lead on tap; `usePush.web.ts` is a no-op). Firebase config comes from `app.config.js` (`GOOGLE_SERVICES_JSON` on EAS, else `./google-services.json`).
 - All network calls go through `api()` in `src/lib/api.ts`; response shapes live in `src/lib/types.ts`. Check field names against the API's `/docs` before using them.
 - Build screens from `src/components/ui.tsx` (Header, Screen, Card, Button, Field, Chip, Steps, Sheet). Colours and fonts come from `src/lib/theme.ts` (taken from the Figma file); don't hardcode new colours.
 - Reads use TanStack Query `useQuery`; after a write, `invalidateQueries` for the lists it changes.

@@ -15,6 +15,7 @@ import { DialogHost } from '@/components/Dialog';
 import { ScreenError } from '@/components/ScreenError';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { colors } from '@/lib/theme';
+import { usePush } from '@/lib/usePush';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -23,10 +24,14 @@ export const ErrorBoundary = ScreenError;
 
 const PUBLIC_SCREENS = ['welcome', 'login', 'otp'];
 
-/** Sends a rep without a session to /login, and a rep without a venture to /venture. */
+/**
+ * Sends a rep without a session to /login, and a rep without a venture to /venture. Also registers the phone for
+ * notifications once signed in, and opens the lead when a notification is tapped (usePush).
+ */
 function Guard() {
   const { ready, user } = useAuth();
   const segments = useSegments();
+  usePush(ready && !!user);
   useEffect(() => {
     if (!ready) return;
     const first = segments[0] ?? '';

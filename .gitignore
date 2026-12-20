@@ -47,3 +47,6 @@ example
 
 # test screenshots
 screenshots-tmp/
+
+# Firebase config for Android push (passed to EAS as the GOOGLE_SERVICES_JSON secret file)
+google-services.json
