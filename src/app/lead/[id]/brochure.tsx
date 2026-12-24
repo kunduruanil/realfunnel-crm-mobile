@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { useSend } from '@/components/SendSheet';
-import { Button, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Txt, notify } from '@/components/ui';
+import { Button, Empty, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { colors } from '@/lib/theme';
 import type { DocumentItem, LeadIntel } from '@/lib/types';
@@ -19,7 +19,7 @@ export default function Brochure() {
   const qc = useQueryClient();
   const { send: open, sheet } = useSend();
   const lead = useQuery({ queryKey: ['lead', id], queryFn: () => api<LeadIntel>(`/leads/${id}`) });
-  const docs = useQuery({ queryKey: ['documents'], queryFn: () => api<DocumentItem[]>('/documents') });
+  const docs = useQuery({ queryKey: ['documents', id], queryFn: () => api<DocumentItem[]>(`/documents?lead_id=${id}`), refetchOnMount: 'always' });
   const [picked, setPicked] = useState<number[]>([]);
   const [channel, setChannel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
   const [busy, setBusy] = useState(false);
@@ -84,6 +84,12 @@ export default function Brochure() {
       </Row>
       {docs.isLoading ? <Loading /> : null}
       {docs.error ? <ErrorBox error={docs.error} onRetry={docs.refetch} /> : null}
+      {docs.data && !all.length ? (
+        <>
+          <Empty icon="document-text-outline" text="No files for this project yet. Ask your admin to add the brochure in the admin portal, under Brochures & Media." />
+          <Button title="Check again" kind="ghost" small loading={docs.isFetching} onPress={() => docs.refetch()} />
+        </>
+      ) : null}
       {docs.data?.map((d) => {
         const on = picked.includes(d.id);
         return (
