@@ -48,13 +48,5 @@ example
 # test screenshots
 screenshots-tmp/
 
-# Secrets never go in the repo (see README, Secrets)
-.env.*
-!.env.example
-*.pem
-*.jks
-*.keystore
-*.p8
-*.p12
-*.mobileprovision
-google-service-account*.json
+# Firebase config for Android push (passed to EAS as the GOOGLE_SERVICES_JSON secret file)
+google-services.json

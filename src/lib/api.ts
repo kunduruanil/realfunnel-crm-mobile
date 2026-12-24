@@ -39,10 +39,13 @@ export class ApiError extends Error {
   status: number;
   /** The server's `detail` as sent: a string, a list of field errors, or an object (e.g. a 409 with the existing lead). */
   detail: unknown;
-  constructor(status: number, message: string, detail?: unknown) {
+  /** The whole error body, for answers with fields next to `detail` (login's 409 `organizations`). */
+  body: unknown;
+  constructor(status: number, message: string, detail?: unknown, body?: unknown) {
     super(message);
     this.status = status;
     this.detail = detail;
+    this.body = body;
   }
 }
 
@@ -53,6 +56,8 @@ interface Options {
   body?: unknown;
   query?: Record<string, QueryValue>;
   timeoutMs?: number;
+  /** Extra request headers, e.g. `X-Org` to log in to one organization. */
+  headers?: Record<string, string>;
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>) {
@@ -63,6 +68,19 @@ function buildUrl(path: string, query?: Record<string, QueryValue>) {
     for (const v of values) params.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(v))}`);
   }
   return `${baseUrl}${path}${params.length ? `?${params.join('&')}` : ''}`;
+}
+
+/** A company the phone number can log in to (login's 409 answer when the number is in several). */
+export interface OrgChoice {
+  slug: string;
+  name: string;
+}
+
+/** The companies listed by a login 409, or null for any other error. */
+export function orgChoices(e: unknown): OrgChoice[] | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null;
+  const list = (e.body as { organizations?: unknown } | null)?.organizations;
+  return Array.isArray(list) && list.length ? (list as OrgChoice[]) : null;
 }
 
 /** FastAPI errors are `{"detail": "text"}`, `{"detail": {"message": "text", ...}}` or `{"detail": [{"msg": ..., "loc": [...]}]}`. */
@@ -96,6 +114,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
         // FormData (file uploads) sets its own multipart Content-Type with the boundary.
         ...(opts.body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...opts.headers,
       },
       body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: controller.signal,
@@ -121,7 +140,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   }
   if (!res.ok) {
     if (res.status === 401 && token && onUnauthorized) onUnauthorized();
-    throw new ApiError(res.status, readableError(data, res.status), (data as { detail?: unknown } | null)?.detail);
+    throw new ApiError(res.status, readableError(data, res.status), (data as { detail?: unknown } | null)?.detail, data);
   }
   return data as T;
 }

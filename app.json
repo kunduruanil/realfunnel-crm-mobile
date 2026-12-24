@@ -58,6 +58,14 @@
           "cameraPermission": "RealFunnel uses the camera so you can take site progress photos for Marketing Studio.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#0B2B5B",
+          "defaultChannel": "alerts"
+        }
       ]
     ],
     "experiments": {

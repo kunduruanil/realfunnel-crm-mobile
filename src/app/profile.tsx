@@ -1,11 +1,13 @@
-/** Profile: name, email, alert switches, venture, server and logout. */
+/** Profile: name, email, alert switches and the phone's notification permission, venture, server and logout. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
-import { Button, Card, ErrorBox, Field, Header, KV, Loading, Screen, Toggle, notify } from '@/components/ui';
+import { Button, Card, ErrorBox, Field, Header, KV, Loading, Screen, Toggle, Txt, confirm, notify } from '@/components/ui';
 import { SHOW_DEV_TOOLS, api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { askPushPermission, openPhoneSettings, pushPermission, registerPush, unregisterPush } from '@/lib/push';
+import { colors } from '@/lib/theme';
 import type { User, Venture } from '@/lib/types';
 
 interface Profile extends User {
@@ -48,6 +50,40 @@ export default function ProfileScreen() {
     onError: (e) => notify('Could not change setting', errorMessage(e)),
   });
 
+  // The phone's own notification permission; checked again whenever the rep comes back to this screen
+  // (for example after allowing notifications in the phone's settings).
+  const perm = useQuery({ queryKey: ['push-permission'], queryFn: pushPermission });
+  useFocusEffect(
+    useCallback(() => {
+      void perm.refetch().then((r) => {
+        if (r.data === 'granted') void registerPush(false);
+      });
+    }, [perm.refetch]), // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  /** Allow notifications: ask the phone, or send the rep to its settings when Android no longer asks. */
+  async function allowPhoneNotifications() {
+    const now = await askPushPermission();
+    if (now === 'granted') {
+      await registerPush(false);
+      void perm.refetch();
+      notify('Notifications on', 'Alerts will now appear on this phone.', { tone: 'success' });
+    } else {
+      confirm(
+        'Allow notifications in Settings',
+        'Notifications are turned off for RealFunnel CRM on this phone. Open Settings, tap Notifications and switch them on.',
+        openPhoneSettings,
+        'Open Settings',
+        { tone: 'warning', noLabel: 'Not now' },
+      );
+    }
+  }
+
+  function changeSetting(k: string, nv: boolean) {
+    setting.mutate({ [k]: nv });
+    if (k === 'push_alerts' && nv && perm.data !== 'granted' && perm.data !== 'unsupported') void allowPhoneNotifications();
+  }
+
   const p = q.data;
   const venture = p?.ventures.find((v) => v.id === p.selected_venture_id);
 
@@ -57,6 +93,7 @@ export default function ProfileScreen() {
     } catch {
       // the token is dropped on the phone either way
     }
+    await unregisterPush(); // stop pushes to this phone before the token is dropped
     await signOut();
     qc.clear();
     router.replace('/login');
@@ -80,9 +117,34 @@ export default function ProfileScreen() {
                 label={SETTING_LABELS[k]?.[0] ?? k}
                 subtitle={SETTING_LABELS[k]?.[1]}
                 value={v}
-                onChange={(nv) => setting.mutate({ [k]: nv })}
+                onChange={(nv) => changeSetting(k, nv)}
               />
             ))}
+            {perm.data && perm.data !== 'unsupported' ? (
+              <>
+                <KV
+                  k="Phone notifications"
+                  v={perm.data === 'granted' ? 'Allowed' : perm.data === 'blocked' ? 'Blocked' : 'Not allowed yet'}
+                  color={perm.data === 'granted' ? colors.green : colors.red}
+                />
+                {perm.data === 'granted' ? null : (
+                  <>
+                    <Txt size={12} color={colors.muted}>
+                      {perm.data === 'blocked'
+                        ? 'Turned off for RealFunnel CRM on this phone. Allow them in Settings to get alerts when the app is closed.'
+                        : 'Allow notifications to get alerts when the app is closed.'}
+                    </Txt>
+                    <Button
+                      title={perm.data === 'blocked' ? 'Open phone settings' : 'Allow notifications'}
+                      icon="notifications-outline"
+                      kind="secondary"
+                      small
+                      onPress={perm.data === 'blocked' ? openPhoneSettings : allowPhoneNotifications}
+                    />
+                  </>
+                )}
+              </>
+            ) : null}
           </Card>
           <Card label="Work">
             <KV k="Venture" v={venture?.name ?? '—'} />

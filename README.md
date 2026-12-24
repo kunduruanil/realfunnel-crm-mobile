@@ -22,7 +22,7 @@ All 36 screenshots are in [`docs/screenshots/`](docs/screenshots). They come fro
 - **Loan & CIBIL check** for a plot, an apartment or a villa, Razorpay payment link; **send brochure**.
 - **Units**: plots, apartments (towers, floors, BHK) and villas (land and built-up area, BHK), **unit detail**, **token hold**, receipt, mark paid, **Aadhaar eSign**.
 - **Visits**: book with a **pickup in the builder's cab** (pickup place and time, drop, **driver & cab**), visit steps,
-  **share status on WhatsApp**, change/remove pickup, no-show, cancel.
+  **share status on WhatsApp** (opens the buyer's chat on the rep's phone; the rep taps send), change/remove pickup, no-show, cancel.
 - **Studio** (AI video renders), **Alerts**, **Profile** (settings, switch venture, log out).
 
 ---
@@ -237,6 +237,26 @@ eas build -p android --profile preview
 - About 10–20 minutes later you get a link and QR code (also under expo.dev → your project → Builds).
 - Open the link on an Android phone → download → install (allow "Install unknown apps" for your browser once).
 - Send the same link to the sales team.
+
+### Phone notifications (Android, one-time)
+
+The app asks for notification permission after login and shows alerts (new leads, visits, holds) as phone
+notifications. Android delivers pushes through Google's Firebase, so set this up once:
+
+1. **Firebase project.** Open console.firebase.google.com → **Add project** (any name, e.g. `RealFunnel CRM`).
+2. **Add the Android app.** Project overview → **Add app** → Android. Package name: `com.realfunnel.crm`.
+   Download **google-services.json** and put it in this folder (it is git-ignored).
+3. **Give EAS the file for cloud builds:**
+   ```bash
+   eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment preview --environment production --visibility secret
+   ```
+4. **Let Expo send pushes.** Firebase → Project settings → **Service accounts** → **Generate new private key**
+   (a JSON file; keep it private, never commit it). Then run `eas credentials` → Android → production →
+   Google Service Account → *Set up a Google Service Account Key for Push Notifications (FCM V1)* → upload that file.
+5. **Rebuild the APK** (next section). A new native module was added, so an over-the-air update is not enough.
+
+Without steps 1 to 4 the app still works: it can be allowed to notify, but no pushes arrive, and alerts stay on the
+Alerts screen. Pushes do not work in Expo Go on Android; test them on the APK.
 
 ### iPhone
 
