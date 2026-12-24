@@ -129,6 +129,8 @@ export interface LoanCheck {
   gateway_link_sent: boolean;
   payment_link_id: string | null;
   payment_link_url: string | null;
+  /** Why a payment link cannot be created yet (no Razorpay account), or null. Missing from older servers. */
+  payment_issue?: string | null;
   created_at: string;
 }
 

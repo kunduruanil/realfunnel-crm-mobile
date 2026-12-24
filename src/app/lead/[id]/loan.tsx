@@ -83,7 +83,7 @@ export default function LoanCheckScreen() {
     setSending(true);
     try {
       const r = await api<{ payment_link_url: string; text: string; whatsapp_url: string }>(`/loan-checks/${result.id}/send-link`, { method: 'POST' });
-      setResult({ ...result, payment_link_url: r.payment_link_url });
+      setResult({ ...result, payment_link_url: r.payment_link_url, payment_issue: null });
       await send({
         text: r.text,
         url: r.whatsapp_url,
@@ -176,6 +176,11 @@ export default function LoanCheckScreen() {
               <KV k="Bank · rate" v={`${result.bank} · ${result.rate}%`} />
               <KV k="Tenure" v={`${result.tenure_years} years`} />
               <Button title={result.payment_link_url ? 'Send the link again on WhatsApp' : 'Send loan fee link on WhatsApp'} icon="logo-whatsapp" kind="secondary" small loading={sending} onPress={sendLink} />
+              {result.payment_issue && !result.payment_link_url ? (
+                <Txt size={12} color={colors.amber}>
+                  {result.payment_issue}
+                </Txt>
+              ) : null}
               {result.payment_link_url ? (
                 <Txt size={12.5} weight="bold" color={colors.blueText} onPress={() => Linking.openURL(result.payment_link_url!)}>
                   Open the payment link
