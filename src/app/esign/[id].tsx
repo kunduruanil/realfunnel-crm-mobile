@@ -1,9 +1,10 @@
-/** Aadhaar eSign: booking form workflow, signers and WhatsApp reminders. GET/PATCH /esigns/{id}, POST /esigns/{id}/send */
+/** Aadhaar eSign: booking form workflow and signers. GET/PATCH /esigns/{id}, POST /esigns/{id}/send, GET /esigns/{id}/share */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { useSend } from '@/components/SendSheet';
 import { Avatar, Button, Card, Chip, ErrorBox, Header, Loading, Row, Screen, Steps, Toggle, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { colors } from '@/lib/theme';
@@ -16,7 +17,21 @@ export default function ESignScreen() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['esign', id], queryFn: () => api<ESign>(`/esigns/${id}`) });
   const [busy, setBusy] = useState(false);
+  const { send, sheet } = useSend();
   const e = q.data;
+
+  /** Tell the buyer on WhatsApp that the booking form is ready (no signing link: no eSign provider yet). */
+  async function share() {
+    const r = await api<{ lead_id: number; text: string; whatsapp_url: string }>(`/esigns/${id}/share`);
+    await send({
+      text: r.text,
+      url: r.whatsapp_url,
+      onSent: async () => {
+        await api(`/leads/${r.lead_id}/messages`, { method: 'POST', body: { text: r.text } });
+        qc.invalidateQueries({ queryKey: ['transcript', String(r.lead_id)] });
+      },
+    });
+  }
 
   async function call(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -35,7 +50,9 @@ export default function ESignScreen() {
       header={<Header eyebrow="AADHAAR ESIGN" title={e?.document_name ?? 'eSign'} subtitle={e ? `Status: ${e.status}` : undefined} />}
       footer={
         e?.status === 'draft' ? (
-          <Button title="Send for Aadhaar eSign" icon="send" flex loading={busy} onPress={() => call(() => api(`/esigns/${id}/send`, { method: 'POST' }))} />
+          <Button title="Start Aadhaar eSign" icon="create-outline" flex loading={busy} onPress={() => call(() => api(`/esigns/${id}/send`, { method: 'POST' }))} />
+        ) : e && ['sent', 'viewed'].includes(e.status) ? (
+          <Button title="Tell the buyer on WhatsApp" icon="logo-whatsapp" kind="secondary" flex loading={busy} onPress={() => call(share)} />
         ) : null
       }
       refreshing={q.isRefetching}
@@ -61,14 +78,18 @@ export default function ESignScreen() {
               </Row>
             ))}
           </Card>
+          <Card tone="amber">
+            <Txt size={12.5}>Online signing isn’t connected yet, so no signing link is sent. Complete the Aadhaar eSign with the buyer yourself.</Txt>
+          </Card>
           <Card>
             <Toggle
               label="Automatic WhatsApp reminders"
-              subtitle="Remind signers who haven't signed yet."
+              subtitle="Saved for later. Reminders are not sent yet."
               value={e.auto_remind}
               onChange={(v) => call(() => api(`/esigns/${id}`, { method: 'PATCH', body: { auto_remind: v } }))}
             />
           </Card>
+          {sheet}
         </>
       ) : null}
     </Screen>

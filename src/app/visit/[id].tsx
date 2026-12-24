@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { FleetPicker, type FleetChoice } from '@/components/FleetPicker';
+import { useSend } from '@/components/SendSheet';
 import { Route } from '@/components/VisitCard';
 import { Avatar, Button, Card, Divider, ErrorBox, Field, Header, IconButton, KV, Loading, PickerRow, Row, Screen, Sheet, Steps, Txt, confirm, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
@@ -43,8 +44,7 @@ export default function VisitDetailScreen() {
   const q = useQuery({ queryKey: ['visit', id], queryFn: () => api<VisitDetail>(`/visits/${id}`) });
   const v = q.data;
   const [busy, setBusy] = useState<string | null>(null);
-  /** Text handed to WhatsApp; the sheet then asks whether the rep really sent it. */
-  const [shared, setShared] = useState<string | null>(null);
+  const { send, sheet } = useSend();
   const [editing, setEditing] = useState(false);
   const [fleetOpen, setFleetOpen] = useState(false);
   const [place, setPlace] = useState('');
@@ -83,30 +83,17 @@ export default function VisitDetailScreen() {
     setBusy('share');
     try {
       const r = await api<{ text: string; whatsapp_url: string }>(`/visits/${id}/share-status`);
-      try {
-        await Linking.openURL(r.whatsapp_url);
-      } catch {
-        notify('Could not open WhatsApp', 'Check that WhatsApp is installed on this phone.');
-        return;
-      }
-      setShared(r.text);
+      await send({
+        text: r.text,
+        url: r.whatsapp_url,
+        to: v?.lead.name,
+        onSent: async () => {
+          await api(`/visits/${id}/share-status`, { method: 'POST' });
+          qc.invalidateQueries({ queryKey: ['transcript', String(v?.lead_id)] });
+        },
+      });
     } catch (e) {
       notify('Could not share on WhatsApp', errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  /** The rep confirmed sending: save the message in the lead's WhatsApp transcript. */
-  async function markSent() {
-    setBusy('sent');
-    try {
-      await api(`/visits/${id}/share-status`, { method: 'POST' });
-      qc.invalidateQueries({ queryKey: ['transcript', String(v?.lead_id)] });
-      setShared(null);
-    } catch (e) {
-      setShared(null);
-      notify('Could not save the message', errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -235,15 +222,7 @@ export default function VisitDetailScreen() {
         </>
       ) : null}
 
-      <Sheet visible={!!shared} onClose={() => setShared(null)} title="Did you send it?" subtitle={`WhatsApp opened with this message for ${v?.lead.name ?? 'the buyer'}. It goes only when you tap send there.`}>
-        <View style={{ backgroundColor: '#ECE5DD', borderRadius: 16, padding: 14 }}>
-          <View style={{ backgroundColor: '#DCF8C6', borderRadius: 12, padding: 12 }}>
-            <Txt color="#111B21">{shared}</Txt>
-          </View>
-        </View>
-        <Button title="Yes, I sent it" kind="whatsapp" loading={busy === 'sent'} onPress={markSent} />
-        <Button title="Not sent" kind="ghost" onPress={() => setShared(null)} />
-      </Sheet>
+      {sheet}
 
       <Sheet visible={editing} onClose={() => setEditing(false)} title={v?.pickup ? 'Change pickup' : 'Add a pickup'} subtitle="The builder’s own cab picks the buyer up. After assigning a driver, tap WhatsApp to tell the buyer.">
         <Field label="Pickup location" value={place} onChangeText={setPlace} icon="location-outline" placeholder="Area, landmark or shared location" />

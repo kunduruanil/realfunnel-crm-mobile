@@ -1,10 +1,14 @@
-/** Send to buyer: choose venture documents and send on WhatsApp, email or SMS. POST /leads/{id}/brochures */
+/**
+ * Send to buyer: choose venture documents; the rep's WhatsApp, email or SMS app opens with the links typed in.
+ * GET /leads/{id}/brochures/link, then POST /leads/{id}/brochures once the rep confirms sending
+ */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
+import { useSend } from '@/components/SendSheet';
 import { Button, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { colors } from '@/lib/theme';
@@ -12,6 +16,8 @@ import type { DocumentItem, LeadIntel } from '@/lib/types';
 
 export default function Brochure() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const qc = useQueryClient();
+  const { send: open, sheet } = useSend();
   const lead = useQuery({ queryKey: ['lead', id], queryFn: () => api<LeadIntel>(`/leads/${id}`) });
   const docs = useQuery({ queryKey: ['documents'], queryFn: () => api<DocumentItem[]>('/documents') });
   const [picked, setPicked] = useState<number[]>([]);
@@ -28,9 +34,20 @@ export default function Brochure() {
   async function send() {
     setBusy(true);
     try {
-      await api(`/leads/${id}/brochures`, { method: 'POST', body: { document_ids: picked, channel } });
-      notify('Sent', `${picked.length} item${picked.length === 1 ? '' : 's'} sent to ${lead.data?.lead.name ?? 'the buyer'} on ${channelName}.`);
-      router.back();
+      const ids = picked.map((d) => `document_ids=${d}`).join('&');
+      const r = await api<{ text: string; url: string }>(`/leads/${id}/brochures/link?channel=${channel}&${ids}`);
+      await open({
+        text: r.text,
+        // iPhone's Messages app takes the text after "&", Android after "?".
+        url: channel === 'sms' && Platform.OS === 'ios' ? r.url.replace('?body=', '&body=') : r.url,
+        app: channelName === 'email' ? 'Email' : channelName,
+        to: lead.data?.lead.name,
+        onSent: async () => {
+          await api(`/leads/${id}/brochures`, { method: 'POST', body: { document_ids: picked, channel } });
+          qc.invalidateQueries({ queryKey: ['transcript', id] });
+          router.back();
+        },
+      });
     } catch (e) {
       notify('Could not send', errorMessage(e));
     } finally {
@@ -98,6 +115,7 @@ export default function Brochure() {
           </Pressable>
         );
       })}
+      {sheet}
     </Screen>
   );
 }

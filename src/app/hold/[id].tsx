@@ -1,11 +1,12 @@
 /**
  * Hold Confirmed: status, digital receipt, mark token paid, release, and start Aadhaar eSign.
- * GET /holds/{id}, /holds/{id}/receipt; POST /holds/{id}/payment|cancel|esign
+ * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/payment|cancel|esign
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { useSend } from '@/components/SendSheet';
 import { Button, Card, Chip, ErrorBox, Field, Header, KV, Loading, Screen, Txt, confirm, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { dayTime, inr, rupees } from '@/lib/format';
@@ -21,7 +22,30 @@ export default function HoldScreen() {
   const receipt = useQuery({ queryKey: ['receipt', id], queryFn: () => api<Receipt>(`/holds/${id}/receipt`) });
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const { send, sheet } = useSend();
   const h = hold.data;
+
+  /** Hold details before payment, the receipt after it. */
+  async function share() {
+    if (!h) return;
+    setBusy('share');
+    try {
+      const r = await api<{ text: string; whatsapp_url: string }>(`/holds/${id}/share`);
+      await send({
+        text: r.text,
+        url: r.whatsapp_url,
+        to: h.lead.name,
+        onSent: async () => {
+          await api(`/leads/${h.lead.id}/messages`, { method: 'POST', body: { text: r.text } });
+          qc.invalidateQueries({ queryKey: ['transcript', String(h.lead.id)] });
+        },
+      });
+    } catch (e) {
+      notify('Could not share on WhatsApp', errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   const refresh = () => {
     for (const k of [['hold', id], ['receipt', id], ['plots'], ['home']]) qc.invalidateQueries({ queryKey: k });
@@ -86,7 +110,7 @@ export default function HoldScreen() {
         <>
           <Card tone={h.status === 'paid' ? 'green' : 'amber'}>
             <Chip label={h.status.replace('_', ' ')} tone={statusTone(h.status)} />
-            <Txt weight="bold">Token {rupees(h.amount)} · {h.payment_mode === 'upi_qr' ? 'UPI QR' : 'payment link'}</Txt>
+            <Txt weight="bold">Token {rupees(h.amount)} · {h.payment_mode === 'upi_qr' ? 'UPI QR' : 'online payment'}</Txt>
             <Txt size={12.5} color={colors.muted}>
               Hold expires {dayTime(h.expires_at)}
               {h.paid_at ? ` · paid ${dayTime(h.paid_at)}` : ''}
@@ -101,6 +125,15 @@ export default function HoldScreen() {
               <KV k="Allotment" v={receipt.data.allotment} />
               <KV k="Payment" v={receipt.data.payment} />
             </Card>
+          ) : null}
+          {open ? (
+            <Button
+              title={h.status === 'paid' ? 'Send receipt on WhatsApp' : 'Send hold details on WhatsApp'}
+              icon="logo-whatsapp"
+              kind="secondary"
+              loading={busy === 'share'}
+              onPress={share}
+            />
           ) : null}
           {h.status === 'pending_payment' ? (
             <Card label="Token received?">
@@ -126,7 +159,7 @@ export default function HoldScreen() {
                   h.status === 'paid' ? 'Release a paid hold?' : 'Release this hold?',
                   h.status === 'paid'
                     ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale and the token must be refunded.`
-                    : `${h.plot.label} goes back to available and the payment link stops working.`,
+                    : `${h.plot.label} goes back to available.`,
                   () => run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
                   h.status === 'paid' ? 'Release & refund' : 'Release',
                   { noLabel: 'Keep hold' },
@@ -135,6 +168,7 @@ export default function HoldScreen() {
             />
           ) : null}
           <Button title={`Open ${h.lead.name}`} kind="ghost" small onPress={() => router.push({ pathname: '/lead/[id]', params: { id: h.lead.id } })} />
+          {sheet}
         </>
       ) : null}
     </Screen>

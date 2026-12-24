@@ -1,12 +1,13 @@
 /**
  * Loan & CIBIL check for a plot, an apartment or a villa, then a Razorpay payment link to the buyer.
- * POST /leads/{id}/loan-checks, GET /loan/banks, POST /loan-checks/{id}/send-link
+ * POST /leads/{id}/loan-checks, GET /loan/banks, POST /loan-checks/{id}/send-link (creates it), /link-sent (rep sent it)
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
+import { useSend } from '@/components/SendSheet';
 import { UnitPicker } from '@/components/UnitPicker';
 import { Button, Card, ChoiceChips, Chip, ErrorBox, Field, Header, KV, Loading, PickerRow, Radio, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
@@ -30,6 +31,7 @@ export default function LoanCheckScreen() {
   const [result, setResult] = useState<LoanCheck | null>(null);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
+  const { send, sheet } = useSend();
   const [init, setInit] = useState(false);
 
   // Start from the lead's target unit, if it has one.
@@ -80,9 +82,17 @@ export default function LoanCheckScreen() {
     if (!result) return;
     setSending(true);
     try {
-      const r = await api<LoanCheck & { payment_link_url?: string }>(`/loan-checks/${result.id}/send-link`, { method: 'POST' });
-      setResult({ ...result, ...r });
-      notify('Payment link sent', 'The buyer got the Razorpay link on WhatsApp.');
+      const r = await api<{ payment_link_url: string; text: string; whatsapp_url: string }>(`/loan-checks/${result.id}/send-link`, { method: 'POST' });
+      setResult({ ...result, payment_link_url: r.payment_link_url });
+      await send({
+        text: r.text,
+        url: r.whatsapp_url,
+        to: l?.name,
+        onSent: async () => {
+          await api(`/loan-checks/${result.id}/link-sent`, { method: 'POST' });
+          qc.invalidateQueries({ queryKey: ['transcript', id] });
+        },
+      });
     } catch (e) {
       notify('Could not send the link', errorMessage(e));
     } finally {
@@ -165,15 +175,15 @@ export default function LoanCheckScreen() {
               <KV k="Down payment" v={rupees(result.down_payment)} />
               <KV k="Bank · rate" v={`${result.bank} · ${result.rate}%`} />
               <KV k="Tenure" v={`${result.tenure_years} years`} />
+              <Button title={result.payment_link_url ? 'Send the link again on WhatsApp' : 'Send loan fee link on WhatsApp'} icon="logo-whatsapp" kind="secondary" small loading={sending} onPress={sendLink} />
               {result.payment_link_url ? (
                 <Txt size={12.5} weight="bold" color={colors.blueText} onPress={() => Linking.openURL(result.payment_link_url!)}>
-                  Payment link sent · open
+                  Open the payment link
                 </Txt>
-              ) : (
-                <Button title="Send loan gateway link (Razorpay)" kind="secondary" small loading={sending} onPress={sendLink} />
-              )}
+              ) : null}
             </Card>
           ) : null}
+          {sheet}
           <UnitPicker
             visible={picking}
             kind={type}

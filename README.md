@@ -19,7 +19,7 @@ All 36 screenshots are in [`docs/screenshots/`](docs/screenshots). They come fro
 - **Inbox**: leads by section; **search** by name, phone or notes; filter by source and stage; **add lead**.
 - **Lead Intel**: dossier, WhatsApp transcript, **call history**; **edit lead** (Plot / Apartment / Villa, BHK, target unit, stage, DND).
 - **Call**: records the start, opens your phone dialer, **End call**, then **Call outcome** (updates the lead).
-- **Loan & CIBIL check** for a plot, an apartment or a villa, Razorpay payment link; **send brochure**.
+- **Loan & CIBIL check** for a plot, an apartment or a villa, Razorpay payment link; **send brochure**. Messages open in the rep's WhatsApp (brochures also email or SMS); the rep taps send and confirms.
 - **Units**: plots, apartments (towers, floors, BHK) and villas (land and built-up area, BHK), **unit detail**, **token hold**, receipt, mark paid, **Aadhaar eSign**.
 - **Visits**: book with a **pickup in the builder's cab** (pickup place and time, drop, **driver & cab**), visit steps,
   **share status on WhatsApp** (opens the buyer's chat on the rep's phone; the rep taps send), change/remove pickup, no-show, cancel.
