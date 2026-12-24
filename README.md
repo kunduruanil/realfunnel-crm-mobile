@@ -198,6 +198,15 @@ calls `invalidateQueries` so lists refresh.
 
 ---
 
+## Secrets
+
+The app holds no secrets. Everything in `EXPO_PUBLIC_*` (and in `eas.json` → `build.*.env`) is built into the app
+and readable by anyone who installs it, so put only public values there, like the API address. Users sign in with an
+OTP and the API token is kept in `expo-secure-store`. API keys (MSG91, Razorpay, Gemini) stay on the server, in AWS
+Secrets Manager (`realfunnel-crm-api` → `docs/secrets.md`). Signing keys and store credentials are managed by EAS
+(`eas credentials`); never commit `.jks`, `.keystore`, `.p8`, `.p12` or `.mobileprovision` files. The **Secret
+scan** GitHub Action (gitleaks) fails any push that adds a secret.
+
 ## Deploy: install the app without Expo Go
 
 Builds run in Expo's cloud (EAS Build), so you don't need Android Studio or Xcode. Settings are in `eas.json`
