@@ -10,7 +10,7 @@ import { Image, Platform, Pressable, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Button, Card, ChoiceChips, Field, Row, Txt, confirm, notify } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { api, errorMessage, uploadForm } from '@/lib/api';
 import { ago } from '@/lib/format';
 import { colors } from '@/lib/theme';
 
@@ -58,26 +58,38 @@ export function StudioUploads() {
   const list = useQuery({ queryKey: ['studio-context'], queryFn: () => api<Upload[]>('/studio/context') });
   const [kind, setKind] = useState<Kind>('site_progress');
   const [note, setNote] = useState('');
+  const [progress, setProgress] = useState<string | null>(null);
 
   const upload = useMutation({
     mutationFn: async (assets: ImagePicker.ImagePickerAsset[]) => {
-      const form = new FormData();
-      assets.forEach((a, i) => {
+      // One request per file: the size limit applies to each file, and a failure keeps the ones already sent.
+      for (const [i, a] of assets.entries()) {
         const { name, type } = uploadName(a, i);
+        const label = assets.length > 1 ? `Uploading ${i + 1} of ${assets.length}` : 'Uploading';
+        setProgress(label);
+        const form = new FormData();
         if (Platform.OS === 'web' && a.file) form.append('files', a.file, name);
         // React Native sends a file from its uri when given { uri, name, type }.
         else form.append('files', { uri: a.uri, name, type } as unknown as Blob);
-      });
-      form.append('kind', kind);
-      if (note.trim()) form.append('note', note.trim());
-      return api<Upload[]>('/studio/context', { method: 'POST', body: form, timeoutMs: 180_000 });
+        form.append('kind', kind);
+        if (note.trim()) form.append('note', note.trim());
+        try {
+          await uploadForm<Upload[]>('/studio/context', form, (share) => setProgress(`${label} · ${Math.round(share * 100)}%`));
+        } catch (e) {
+          throw new Error(i ? `${i} of ${assets.length} files were added. The next one failed: ${errorMessage(e)}` : errorMessage(e));
+        }
+      }
+      return assets.length;
     },
-    onSuccess: (rows) => {
+    onSuccess: (count) => {
       setNote('');
-      qc.invalidateQueries({ queryKey: ['studio-context'] });
-      notify('Uploaded', `${rows.length} ${rows.length === 1 ? 'file' : 'files'} added. The next render uses them.`, { tone: 'success' });
+      notify('Uploaded', `${count} ${count === 1 ? 'file' : 'files'} added. The next render uses them.`, { tone: 'success' });
     },
     onError: (e) => notify('Upload failed', errorMessage(e)),
+    onSettled: () => {
+      setProgress(null);
+      qc.invalidateQueries({ queryKey: ['studio-context'] });
+    },
   });
 
   const remove = useMutation({
@@ -125,6 +137,11 @@ export function StudioUploads() {
         <Button title="Photos / videos" icon="images-outline" kind="secondary" small flex loading={upload.isPending} onPress={fromLibrary} />
         {Platform.OS !== 'web' ? <Button title="Take photo" icon="camera-outline" kind="secondary" small flex disabled={upload.isPending} onPress={fromCamera} /> : null}
       </Row>
+      {progress ? (
+        <Txt size={12.5} weight="bold" color={colors.blueText}>
+          {progress}
+        </Txt>
+      ) : null}
       {list.error ? <Txt size={12} color={colors.red}>{errorMessage(list.error)}</Txt> : null}
       {list.data && !uploads.length ? (
         <Txt size={12.5} color={colors.muted}>

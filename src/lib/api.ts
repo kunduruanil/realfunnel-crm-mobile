@@ -53,6 +53,7 @@ type QueryValue = string | number | boolean | null | undefined | (string | numbe
 
 interface Options {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  /** Sent as JSON. For files use `uploadForm`. */
   body?: unknown;
   query?: Record<string, QueryValue>;
   timeoutMs?: number;
@@ -102,7 +103,6 @@ function readableError(data: unknown, status: number): string {
 }
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
-  const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 20000);
   let res: Response;
@@ -111,25 +111,31 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
       method: opts.method ?? 'GET',
       headers: {
         Accept: 'application/json',
-        // FormData (file uploads) sets its own multipart Content-Type with the boundary.
-        ...(opts.body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
+        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...opts.headers,
       },
-      body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: controller.signal,
     });
-  } catch {
-    throw new ApiError(
-      0,
-      SHOW_DEV_TOOLS
-        ? `Can't reach the server at ${baseUrl}. Check that the API is running and the address is right.`
-        : 'Could not connect. Check your internet connection and try again.',
-    );
+  } catch (e) {
+    console.warn(`${opts.method ?? 'GET'} ${path} failed before an answer:`, e);
+    throw new ApiError(0, noConnection());
   } finally {
     clearTimeout(timer);
   }
-  const text = await res.text();
+  return readAnswer<T>(res.status, await res.text());
+}
+
+/** Message when no answer came back from the server. */
+function noConnection() {
+  return SHOW_DEV_TOOLS
+    ? `Can't reach the server at ${baseUrl}. Check that the API is running and the address is right.`
+    : 'Could not connect. Check your internet connection and try again.';
+}
+
+/** Parse the server's answer; throws an ApiError for a status outside 200-299. */
+function readAnswer<T>(status: number, text: string): T {
   let data: unknown = null;
   if (text) {
     try {
@@ -138,11 +144,44 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
       data = text;
     }
   }
-  if (!res.ok) {
-    if (res.status === 401 && token && onUnauthorized) onUnauthorized();
-    throw new ApiError(res.status, readableError(data, res.status), (data as { detail?: unknown } | null)?.detail, data);
+  if (status < 200 || status > 299) {
+    if (status === 401 && token && onUnauthorized) onUnauthorized();
+    throw new ApiError(status, readableError(data, status), (data as { detail?: unknown } | null)?.detail, data);
   }
   return data as T;
+}
+
+/**
+ * POST a form with a file. Uses XMLHttpRequest, not `fetch`: Expo's fetch throws "Unsupported FormDataPart" for the
+ * `{ uri, name, type }` files React Native picks, while XMLHttpRequest streams them from the phone's storage.
+ *
+ * @param onProgress Share of the file sent so far, 0 to 1.
+ */
+export function uploadForm<T = unknown>(path: string, form: FormData, onProgress?: (share: number) => void, timeoutMs = 900_000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', buildUrl(path));
+    xhr.timeout = timeoutMs;
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    if (xhr.upload && onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total) onProgress(Math.min(1, e.loaded / e.total));
+      };
+    }
+    xhr.onload = () => {
+      // Nginx refuses a file over its own limit with an HTML page, before the API sees it.
+      if (xhr.status === 413) return reject(new ApiError(413, 'This file is larger than the server allows. Pick a smaller one, or ask an admin to raise the upload limit.'));
+      try {
+        resolve(readAnswer<T>(xhr.status, xhr.responseText));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, noConnection()));
+    xhr.ontimeout = () => reject(new ApiError(0, 'The upload took too long. Try again on a faster connection, or pick a smaller file.'));
+    xhr.send(form);
+  });
 }
 
 /** Turn any thrown value into a sentence for the screen. */
