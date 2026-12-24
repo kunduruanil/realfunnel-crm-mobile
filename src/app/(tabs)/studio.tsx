@@ -36,8 +36,10 @@ export default function Studio() {
   const qc = useQueryClient();
   const opts = useQuery({ queryKey: ['studio-options'], queryFn: () => api<Options>('/studio/options') });
   const jobs = useQuery({ queryKey: ['studio-jobs'], queryFn: () => api<Job[]>('/studio/jobs') });
-  const [language, setLanguage] = useState('Telugu');
+  const [picked, setLanguage] = useState<string | null>(null);
   const [formats, setFormats] = useState<string[] | null>(null);
+  // The server says which languages its voice speaks; the first one is the default.
+  const language = picked ?? opts.data?.languages[0] ?? 'Hindi';
   const chosen = formats ?? opts.data?.formats.map((f) => f.key) ?? [];
 
   const start = useMutation({
