@@ -1,10 +1,10 @@
-/** Token Hold: hold a unit for a buyer and send the payment link. POST /plots/{id}/holds */
+/** Token Hold: hold a unit for a buyer. POST /plots/{id}/holds. The next screen shares the details on WhatsApp. */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { LeadPicker } from '@/components/LeadPicker';
-import { Button, Card, ChoiceChips, ErrorBox, Field, Header, KV, Loading, PickerRow, Screen, Segmented, Toggle, Txt, notify } from '@/components/ui';
+import { Button, Card, ChoiceChips, ErrorBox, Field, Header, KV, Loading, PickerRow, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { inr, parseAmount } from '@/lib/format';
 import { colors } from '@/lib/theme';
@@ -28,7 +28,6 @@ export default function TokenHold() {
   const [lead, setLead] = useState<Pick<Lead, 'id' | 'name' | 'phone_masked'> | null>(null);
   const [amount, setAmount] = useState('50000');
   const [mode, setMode] = useState<'gateway_link' | 'upi_qr'>('gateway_link');
-  const [loanLink, setLoanLink] = useState(true);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -70,7 +69,7 @@ export default function TokenHold() {
     try {
       const h = await api<Hold>(`/plots/${id}/holds`, {
         method: 'POST',
-        body: { lead_id: lead.id, amount: value, payment_mode: mode, include_loan_link: loanLink },
+        body: { lead_id: lead.id, amount: value, payment_mode: mode, include_loan_link: false },
       });
       for (const k of [['plots'], ['plot', id], ['home'], ['lead', String(lead.id)]]) qc.invalidateQueries({ queryKey: k });
       router.replace({ pathname: '/hold/[id]', params: { id: h.id } });
@@ -85,7 +84,7 @@ export default function TokenHold() {
   return (
     <Screen
       header={<Header eyebrow="TOKEN HOLD" title={u ? `Hold ${u.label}` : 'Token hold'} subtitle={u ? `${u.area_label} · ${inr(u.price)}` : undefined} />}
-      footer={<Button title="Confirm hold & send link" icon="lock-closed" flex loading={busy} disabled={!u} onPress={hold} />}>
+      footer={<Button title="Confirm hold" icon="lock-closed" flex loading={busy} disabled={!u} onPress={hold} />}>
       {unit.isLoading ? <Loading /> : null}
       {unit.error ? <ErrorBox error={unit.error} onRetry={unit.refetch} /> : null}
       <Card label="Buyer">
@@ -116,13 +115,15 @@ export default function TokenHold() {
         />
         <Segmented
           options={[
-            { value: 'gateway_link', label: 'Payment link' },
+            { value: 'gateway_link', label: 'Online payment' },
             { value: 'upi_qr', label: 'UPI QR' },
           ]}
           value={mode}
           onChange={setMode}
         />
-        <Toggle label="Include loan link" subtitle="Also send the pre-approved bank loan link." value={loanLink} onChange={setLoanLink} />
+        <Txt size={12} color={colors.muted}>
+          No payment link is sent. Share your payment details with the buyer, then mark the token paid.
+        </Txt>
       </Card>
       {unit.data ? (
         <Card tone="blue">
