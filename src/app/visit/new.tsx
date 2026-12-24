@@ -177,7 +177,7 @@ export default function BookVisit() {
       </Card>
       <Card tone="green">
         <Txt size={12.5} color={colors.green}>
-          The buyer gets a WhatsApp at every step: booked, driver assigned, on the way, picked up, at the venture. Skipped for DND or no-consent leads; a pickup needs a lead you can message.
+          Nothing is sent to the buyer automatically. After booking, open the visit and tap WhatsApp to share each step. DND or no-consent leads can’t be messaged; a pickup needs a lead you can message.
         </Txt>
       </Card>
 

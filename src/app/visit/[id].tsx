@@ -43,6 +43,7 @@ export default function VisitDetailScreen() {
   const q = useQuery({ queryKey: ['visit', id], queryFn: () => api<VisitDetail>(`/visits/${id}`) });
   const v = q.data;
   const [busy, setBusy] = useState<string | null>(null);
+  /** Text handed to WhatsApp; the sheet then asks whether the rep really sent it. */
   const [shared, setShared] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [fleetOpen, setFleetOpen] = useState(false);
@@ -77,13 +78,35 @@ export default function VisitDetailScreen() {
     }
   }
 
+  /** Open the buyer's chat in WhatsApp with the status typed in. The rep taps send there. */
   async function share() {
     setBusy('share');
     try {
-      const r = await api<{ shared: boolean; text: string }>(`/visits/${id}/share-status`, { method: 'POST' });
+      const r = await api<{ text: string; whatsapp_url: string }>(`/visits/${id}/share-status`);
+      try {
+        await Linking.openURL(r.whatsapp_url);
+      } catch {
+        notify('Could not open WhatsApp', 'Check that WhatsApp is installed on this phone.');
+        return;
+      }
       setShared(r.text);
     } catch (e) {
       notify('Could not share on WhatsApp', errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** The rep confirmed sending: save the message in the lead's WhatsApp transcript. */
+  async function markSent() {
+    setBusy('sent');
+    try {
+      await api(`/visits/${id}/share-status`, { method: 'POST' });
+      qc.invalidateQueries({ queryKey: ['transcript', String(v?.lead_id)] });
+      setShared(null);
+    } catch (e) {
+      setShared(null);
+      notify('Could not save the message', errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -113,7 +136,7 @@ export default function VisitDetailScreen() {
         />
       }
       footer={
-        v && !closed ? (
+        v ? (
           <>
             <Button title="WhatsApp" icon="logo-whatsapp" kind="secondary" flex loading={busy === 'share'} onPress={share} />
             {next ? (
@@ -150,7 +173,7 @@ export default function VisitDetailScreen() {
                   size={12.5}
                   weight="bold"
                   color={colors.red}
-                  onPress={() => confirm('Cancel this visit?', 'The pickup is cancelled too and the buyer is told on WhatsApp.', () => act('cancel', () => api(`/visits/${id}/cancel`, { method: 'POST' })), 'Cancel visit')}>
+                  onPress={() => confirm('Cancel this visit?', 'The pickup is cancelled too. The buyer is not told automatically: tap WhatsApp afterwards to tell them.', () => act('cancel', () => api(`/visits/${id}/cancel`, { method: 'POST' })), 'Cancel visit')}>
                   Cancel visit
                 </Txt>
               </Row>
@@ -212,16 +235,17 @@ export default function VisitDetailScreen() {
         </>
       ) : null}
 
-      <Sheet visible={!!shared} onClose={() => setShared(null)} title="Sent on WhatsApp" subtitle={`To ${v?.lead.name ?? 'the buyer'}`}>
+      <Sheet visible={!!shared} onClose={() => setShared(null)} title="Did you send it?" subtitle={`WhatsApp opened with this message for ${v?.lead.name ?? 'the buyer'}. It goes only when you tap send there.`}>
         <View style={{ backgroundColor: '#ECE5DD', borderRadius: 16, padding: 14 }}>
           <View style={{ backgroundColor: '#DCF8C6', borderRadius: 12, padding: 12 }}>
             <Txt color="#111B21">{shared}</Txt>
           </View>
         </View>
-        <Button title="Done" kind="whatsapp" onPress={() => setShared(null)} />
+        <Button title="Yes, I sent it" kind="whatsapp" loading={busy === 'sent'} onPress={markSent} />
+        <Button title="Not sent" kind="ghost" onPress={() => setShared(null)} />
       </Sheet>
 
-      <Sheet visible={editing} onClose={() => setEditing(false)} title={v?.pickup ? 'Change pickup' : 'Add a pickup'} subtitle="The builder’s own cab picks the buyer up. Assigning a driver tells the buyer on WhatsApp.">
+      <Sheet visible={editing} onClose={() => setEditing(false)} title={v?.pickup ? 'Change pickup' : 'Add a pickup'} subtitle="The builder’s own cab picks the buyer up. After assigning a driver, tap WhatsApp to tell the buyer.">
         <Field label="Pickup location" value={place} onChangeText={setPlace} icon="location-outline" placeholder="Area, landmark or shared location" />
         <Field label="Drop" value={drop} onChangeText={setDrop} icon="flag-outline" placeholder="Venture sales gallery (default)" />
         <PickerRow
