@@ -22,7 +22,7 @@ All 36 screenshots are in [`docs/screenshots/`](docs/screenshots). They come fro
 - **Loan & CIBIL check** for a plot, an apartment or a villa, Razorpay payment link; **send brochure**.
 - **Units**: plots, apartments (towers, floors, BHK) and villas (land and built-up area, BHK), **unit detail**, **token hold**, receipt, mark paid, **Aadhaar eSign**.
 - **Visits**: book with a **pickup in the builder's cab** (pickup place and time, drop, **driver & cab**), visit steps,
-  **share status on WhatsApp**, change/remove pickup, no-show, cancel.
+  **share status on WhatsApp** (opens the buyer's chat on the rep's phone; the rep taps send), change/remove pickup, no-show, cancel.
 - **Studio** (AI video renders), **Alerts**, **Profile** (settings, switch venture, log out).
 
 ---
