@@ -1,4 +1,9 @@
-/** Bottom sheet: pick a driver and a cab from the builder's fleet. GET /visits/fleet?at= */
+/**
+ * Pick a driver and a cab from the builder's fleet. GET /visits/fleet?at=
+ *
+ * `FleetPicker` is a bottom sheet of its own. `FleetChooser` is the same list without the sheet, for use inside
+ * another sheet: iPhone cannot show a sheet on top of another one, so opening a second sheet there does nothing.
+ */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -48,28 +53,41 @@ function Option({ on, busy, title, subtitle, avatar, onPress }: { on: boolean; b
   );
 }
 
+/** What the fleet list says above itself: the pickup time and what "Busy" means. */
+export function fleetSubtitle(at: string | null) {
+  return `${at ? `For pickup at ${time(at)}. ` : ''}Busy = another pickup within 2 hours. Your admin adds drivers and cabs.`;
+}
+
 export function FleetPicker({ visible, at, value, onDone, onClose }: Props) {
-  const fleet = useQuery({ queryKey: ['fleet', at], queryFn: () => api<Fleet>('/visits/fleet', { query: { at } }), enabled: visible });
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Driver & cab" subtitle={fleetSubtitle(at)}>
+      {visible ? <FleetChooser at={at} value={value} onDone={onDone} /> : null}
+    </Sheet>
+  );
+}
+
+/** The driver and cab list with an Assign button; starts from `value` each time it is shown. */
+export function FleetChooser({ at, value, onDone, onBack }: { at: string | null; value: FleetChoice; onDone: (c: FleetChoice) => void; onBack?: () => void }) {
+  const fleet = useQuery({ queryKey: ['fleet', at], queryFn: () => api<Fleet>('/visits/fleet', { query: { at } }) });
   const [choice, setChoice] = useState<FleetChoice>(value);
-  // Each time the sheet opens, start from the current assignment.
-  const [wasVisible, setWasVisible] = useState(visible);
-  if (visible !== wasVisible) {
-    setWasVisible(visible);
-    if (visible) setChoice(value);
-  }
+  const empty = fleet.data && !fleet.data.drivers.length && !fleet.data.vehicles.length;
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title="Driver & cab"
-      subtitle={`${at ? `For pickup at ${time(at)}. ` : ''}Busy = another pickup within 2 hours. Your admin adds drivers and cabs.`}>
+    <>
       {fleet.isLoading ? <Loading /> : null}
       {fleet.error ? <ErrorBox error={fleet.error} onRetry={fleet.refetch} /> : null}
-      {fleet.data ? (
+      {empty ? (
+        <View style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: colors.lightBlue }}>
+          <Txt weight="bold">No drivers or cabs yet</Txt>
+          <Txt size={12.5} color={colors.muted}>
+            Ask your admin to add them in the admin portal. You can save the pickup now and assign a driver later.
+          </Txt>
+        </View>
+      ) : null}
+      {fleet.data && !empty ? (
         <>
           <Label>Drivers</Label>
-          {!fleet.data.drivers.length ? <Txt color={colors.muted}>No active drivers for this venture.</Txt> : null}
+          {!fleet.data.drivers.length ? <Txt color={colors.muted}>No active drivers for this venture. Ask your admin to add one.</Txt> : null}
           {fleet.data.drivers.map((d) => (
             <Option
               key={d.id}
@@ -82,7 +100,7 @@ export function FleetPicker({ visible, at, value, onDone, onClose }: Props) {
             />
           ))}
           <Label>Cabs</Label>
-          {!fleet.data.vehicles.length ? <Txt color={colors.muted}>No active cabs for this venture.</Txt> : null}
+          {!fleet.data.vehicles.length ? <Txt color={colors.muted}>No active cabs for this venture. Ask your admin to add one.</Txt> : null}
           {fleet.data.vehicles.map((v) => (
             <Option
               key={v.id}
@@ -99,6 +117,7 @@ export function FleetPicker({ visible, at, value, onDone, onClose }: Props) {
           />
         </>
       ) : null}
-    </Sheet>
+      {onBack ? <Button title="Back" kind="ghost" small onPress={onBack} /> : null}
+    </>
   );
 }
