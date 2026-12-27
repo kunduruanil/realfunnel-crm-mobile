@@ -1,15 +1,18 @@
 /**
  * Marketing Studio: upload site progress, pick voiceover language and formats, start a render, and follow the jobs.
+ * Each finished video is kept in S3 with a permanent link: Play opens it, Share sends the link from any app.
  * GET /studio/options, GET/POST /studio/context, GET/POST /studio/jobs, POST /studio/jobs/{id}/advance|retry
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { StudioUploads } from '@/components/StudioUploads';
 import { Button, Card, ChoiceChips, Chip, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Steps, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { ago } from '@/lib/format';
+import { playMedia, shareMedia } from '@/lib/media';
 import { colors } from '@/lib/theme';
 import type { Step } from '@/lib/types';
 
@@ -26,8 +29,10 @@ interface Job {
   error: string | null;
   created_at: string;
   pipeline: (Step & { detail?: string })[];
-  outputs: { id: number; format: string; status: string; url: string | null }[];
+  outputs: { id: number; format: string; status: string; url: string | null; share_url?: string | null; stored?: boolean }[];
   all_ready: boolean;
+  /** Made without AI rendering: "Finish next format (demo)" completes it. */
+  simulated?: boolean;
 }
 
 const tone = (s: string) => (s === 'ready' || s === 'done' || s === 'pushed' ? 'green' : s === 'failed' ? 'red' : s === 'queued' ? 'grey' : 'blue');
@@ -82,7 +87,7 @@ export default function Studio() {
           <Txt size={12} color={colors.muted}>
             Included: {opts.data.auto_included.join(' · ')}
           </Txt>
-          <Button title="Render & push to bot" icon="sparkles" loading={start.isPending} disabled={!chosen.length} onPress={() => start.mutate()} />
+          <Button title="Render videos" icon="sparkles" loading={start.isPending} disabled={!chosen.length} onPress={() => start.mutate()} />
         </Card>
       ) : null}
 
@@ -102,21 +107,54 @@ export default function Studio() {
           </Txt>
           <Steps steps={j.pipeline} />
           <View style={{ gap: 6 }}>
-            {j.outputs.map((o) => (
-              <Row key={o.id} style={{ justifyContent: 'space-between' }}>
-                <Txt size={13}>{o.format}</Txt>
-                <Chip label={o.status} tone={tone(o.status)} />
-              </Row>
-            ))}
+            {j.outputs.map((o) => {
+              const url = o.share_url ?? o.url;
+              return (
+                <Row key={o.id} gap={8} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Txt size={13} style={{ flex: 1 }}>
+                    {o.format}
+                  </Txt>
+                  {o.status === 'ready' && url ? (
+                    <>
+                      <MediaAction icon="play-circle-outline" label={`Play ${o.format}`} onPress={() => playMedia(url)} />
+                      <MediaAction
+                        icon="share-social-outline"
+                        label={`Share ${o.format}`}
+                        onPress={() => shareMedia(url, `${o.format} · ${j.language}`)}
+                      />
+                    </>
+                  ) : (
+                    <Chip label={o.status} tone={tone(o.status)} />
+                  )}
+                </Row>
+              );
+            })}
           </View>
           {j.status === 'failed' ? (
             <Button title="Retry" kind="secondary" small onPress={() => act.mutate({ id: j.id, action: 'retry' })} />
-          ) : !j.all_ready ? (
+          ) : j.simulated && !j.all_ready ? (
             <Button title="Finish next format (demo)" kind="ghost" small onPress={() => act.mutate({ id: j.id, action: 'advance' })} />
           ) : null}
         </Card>
       ))}
     </Screen>
+  );
+}
+
+/** A labelled icon button for Play / Share on a finished video. */
+function MediaAction({ icon, label, onPress }: { icon: 'play-circle-outline' | 'share-social-outline'; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: colors.lightBlue }}>
+      <Ionicons name={icon} size={18} color={colors.blue} />
+      <Txt size={12.5} weight="bold" color={colors.blueText}>
+        {icon === 'play-circle-outline' ? 'Play' : 'Share'}
+      </Txt>
+    </Pressable>
   );
 }
 
