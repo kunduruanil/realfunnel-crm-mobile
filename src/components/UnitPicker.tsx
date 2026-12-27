@@ -1,4 +1,9 @@
-/** Bottom sheet that lists units of one kind (plots, apartments or villas) to pick from. GET /plots */
+/**
+ * Bottom sheet that lists units to pick from. GET /plots
+ *
+ * With `ventureId` (the lead's venture) it lists that venture's own units, whatever they are. Without it, the
+ * server picks the rep's selected venture if it sells `kind`, else their first venture that does.
+ */
 import { useQuery } from '@tanstack/react-query';
 import { Pressable, View } from 'react-native';
 
@@ -12,22 +17,27 @@ import { aUnit, type UnitKind } from '@/lib/units';
 interface Props {
   visible: boolean;
   kind: UnitKind;
+  /** The lead's venture: list only its units. */
+  ventureId?: number | null;
   selectedId: number | null;
   onPick: (u: Unit | null) => void;
   onClose: () => void;
 }
 
-export function UnitPicker({ visible, kind, selectedId, onPick, onClose }: Props) {
+export function UnitPicker({ visible, kind, ventureId, selectedId, onPick, onClose }: Props) {
   const q = useQuery({
-    queryKey: ['plots-picker', kind],
-    queryFn: () => api<{ items: Unit[]; venture: { name: string } | null }>('/plots', { query: { property_type: kind } }),
+    queryKey: ['plots-picker', ventureId ?? null, ventureId != null ? null : kind],
+    queryFn: () =>
+      api<{ items: Unit[]; venture: { name: string } | null }>('/plots', {
+        query: ventureId != null ? { venture_id: ventureId } : { property_type: kind },
+      }),
     enabled: visible,
   });
   return (
     <Sheet visible={visible} onClose={onClose} title={`Pick ${aUnit(kind)}`} subtitle={q.data?.venture?.name}>
       {q.isLoading ? <Loading /> : null}
       {q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> : null}
-      {q.data && !q.data.items.length ? <Empty text="No units of this kind in your ventures." /> : null}
+      {q.data && !q.data.items.length ? <Empty text={ventureId != null ? 'No units in this venture yet.' : 'No units of this kind in your ventures.'} /> : null}
       <Pressable onPress={() => onPick(null)} style={{ paddingVertical: 8 }}>
         <Txt weight="bold" color={colors.red}>
           No target unit
