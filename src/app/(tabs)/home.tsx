@@ -77,12 +77,12 @@ export default function Home() {
           <Card label="Pipeline">
             <Row gap={8}>
               {['new', 'ai_qualified', 'site_visit_booked'].map((k) => (
-                <Stat key={k} value={s.leads[k] ?? 0} label={STAGE_LABELS[k]} onPress={() => router.push('/inbox')} />
+                <Stat key={k} value={s.leads[k] ?? 0} label={STAGE_LABELS[k]} onPress={() => router.push({ pathname: '/inbox', params: { stage: k } })} />
               ))}
             </Row>
             <Row gap={8}>
               {['token_hold', 'closed', 'lost'].map((k) => (
-                <Stat key={k} value={s.leads[k] ?? 0} label={STAGE_LABELS[k]} onPress={() => router.push('/inbox')} />
+                <Stat key={k} value={s.leads[k] ?? 0} label={STAGE_LABELS[k]} onPress={() => router.push({ pathname: '/inbox', params: { stage: k } })} />
               ))}
             </Row>
           </Card>
