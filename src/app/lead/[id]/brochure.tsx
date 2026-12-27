@@ -1,6 +1,7 @@
 /**
  * Send to buyer: choose venture documents; the rep's WhatsApp, a mail app (picker on Android) or the SMS app opens
- * with the links typed in (`src/lib/compose.ts`).
+ * with the links typed in (`src/lib/compose.ts`). Only files uploaded in the admin portal can be picked; the rest
+ * are shown greyed out as "Not uploaded yet".
  * GET /leads/{id}/brochures/link, then POST /leads/{id}/brochures once the rep confirms sending
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -27,7 +28,10 @@ export default function Brochure() {
 
   const channelName = channel === 'whatsapp' ? 'WhatsApp' : channel === 'email' ? 'email' : 'SMS';
   const noEmail = channel === 'email' && lead.data && !lead.data.lead.email;
-  const all = docs.data ?? [];
+  const canSend = (d: DocumentItem) => d.shareable !== false;
+  // Uploaded files first; the rest are listed after them, greyed out.
+  const list = [...(docs.data ?? [])].sort((a, b) => Number(canSend(b)) - Number(canSend(a)));
+  const all = list.filter(canSend);
   const allOn = all.length > 0 && all.every((d) => picked.includes(d.id));
   // "Pick what to send" until something is ticked, then "Send 2 items on WhatsApp".
   const sendTitle = !picked.length ? 'Pick what to send' : `Send ${picked.length} item${picked.length === 1 ? '' : 's'} on ${channelName}`;
@@ -86,17 +90,24 @@ export default function Brochure() {
       {docs.error ? <ErrorBox error={docs.error} onRetry={docs.refetch} /> : null}
       {docs.data && !all.length ? (
         <>
-          <Empty icon="document-text-outline" text="No files for this project yet. Ask your admin to add the brochure in the admin portal, under Brochures & Media." />
+          <Empty
+            icon="document-text-outline"
+            text={list.length ? 'None of these files is uploaded yet. Ask your admin to upload them in the admin portal, under Brochures & Media.' : 'No files for this project yet. Ask your admin to add the brochure in the admin portal, under Brochures & Media.'}
+          />
           <Button title="Check again" kind="ghost" small loading={docs.isFetching} onPress={() => docs.refetch()} />
         </>
       ) : null}
-      {docs.data?.map((d) => {
-        const on = picked.includes(d.id);
+      {list.map((d) => {
+        const ok = canSend(d);
+        const on = ok && picked.includes(d.id);
         return (
           <Pressable
             key={d.id}
+            disabled={!ok}
+            accessibilityState={{ disabled: !ok, checked: on }}
             onPress={() => setPicked((p) => (on ? p.filter((x) => x !== d.id) : [...p, d.id]))}
             style={{
+              opacity: ok ? 1 : 0.5,
               flexDirection: 'row',
               alignItems: 'center',
               gap: 12,
@@ -111,13 +122,22 @@ export default function Brochure() {
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Txt weight="bold">{d.name}</Txt>
-              {d.meta ? (
+              {ok && d.meta ? (
                 <Txt size={12} color={colors.muted}>
                   {d.meta}
                 </Txt>
               ) : null}
+              {!ok ? (
+                <Txt size={12} color={colors.muted}>
+                  {'Not uploaded yet · can\'t be sent'}
+                </Txt>
+              ) : null}
             </View>
-            <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.blue : colors.placeholder} />
+            {ok ? (
+              <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.blue : colors.placeholder} />
+            ) : (
+              <Ionicons name="lock-closed-outline" size={20} color={colors.placeholder} />
+            )}
           </Pressable>
         );
       })}
