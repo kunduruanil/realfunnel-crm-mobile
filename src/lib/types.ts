@@ -147,6 +147,8 @@ export interface DocumentItem {
   meta: string | null;
   kind?: string;
   url?: string;
+  /** Uploaded in the admin portal, so it can be sent. Missing (older API) means yes. */
+  shareable?: boolean;
 }
 
 export interface Hold {
