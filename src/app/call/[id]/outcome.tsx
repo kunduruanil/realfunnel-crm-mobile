@@ -10,7 +10,7 @@ import { duration } from '@/lib/format';
 import { colors } from '@/lib/theme';
 
 const OUTCOMES: { value: string; label: string; effect: string; chip: string; tone: 'green' | 'grey' | 'blue' | 'red' | 'amber' }[] = [
-  { value: 'interested', label: 'Interested', effect: 'A New lead moves to AI qualified', chip: '→ AI qualified', tone: 'green' },
+  { value: 'interested', label: 'Interested', effect: 'A New lead moves to Interested', chip: '→ Interested', tone: 'green' },
   { value: 'callback', label: 'Callback', effect: 'Recorded only. Lead unchanged', chip: 'No change', tone: 'grey' },
   { value: 'site_visit_requested', label: 'Site visit requested', effect: 'Next: book the visit', chip: 'Book visit', tone: 'blue' },
   { value: 'not_interested', label: 'Not interested', effect: 'Lead moves to Lost', chip: '→ Lost', tone: 'red' },

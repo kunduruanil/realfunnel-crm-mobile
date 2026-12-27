@@ -86,7 +86,7 @@ export function duration(seconds?: number | null): string {
 
 export const STAGE_LABELS: Record<string, string> = {
   new: 'New',
-  ai_qualified: 'AI qualified',
+  ai_qualified: 'Interested',
   site_visit_booked: 'Visit booked',
   token_hold: 'Token hold',
   closed: 'Closed',
