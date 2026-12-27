@@ -1,4 +1,4 @@
-/** Site Visits: new-lead alert, then visits grouped by day with pickup details. GET /visits */
+/** Site Visits: new-lead alert, then visits grouped by day (latest first) with pickup details. GET /visits */
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { View } from 'react-native';
@@ -22,8 +22,10 @@ export default function VisitsScreen() {
   const q = useQuery({ queryKey: ['visits', status], queryFn: () => api<Visits>('/visits', { query: { status } }) });
   const d = q.data;
 
+  // Latest visit at the top: the API returns oldest first.
+  const sorted = [...(d?.items ?? [])].sort((a, b) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime());
   const groups: { day: string; items: Visit[] }[] = [];
-  for (const v of d?.items ?? []) {
+  for (const v of sorted) {
     const k = day(v.scheduled_at);
     const last = groups[groups.length - 1];
     if (last && last.day === k) last.items.push(v);
