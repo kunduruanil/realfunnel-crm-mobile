@@ -1,5 +1,5 @@
 /**
- * Field Inbox: leads in sections (New / AI qualified / Visit booked).
+ * Field Inbox: leads in sections (New / Interested / Visit booked).
  * Typing in search switches to GET /leads?q= (name, phone or summary) with a stage filter.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -111,7 +111,7 @@ export default function InboxScreen() {
         ? search.data?.map((l) => <LeadRow key={l.id} lead={l} q={q} />)
         : inbox.data?.sections.map((s) => (
             <View key={s.stage} style={{ gap: 10 }}>
-              <Label>{`${s.title} (${s.total})`}</Label>
+              <Label>{`${STAGE_LABELS[s.stage] ?? s.title} (${s.total})`}</Label>
               {s.items.length ? s.items.map((l) => <LeadRow key={l.id} lead={l} />) : <Txt color={colors.muted}>No leads here.</Txt>}
             </View>
           ))}
