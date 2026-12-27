@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 
-import { FleetPicker, type FleetChoice } from '@/components/FleetPicker';
+import { FleetChooser, fleetSubtitle, type FleetChoice } from '@/components/FleetPicker';
 import { useSend } from '@/components/SendSheet';
 import { Route } from '@/components/VisitCard';
 import { Avatar, Button, Card, Divider, ErrorBox, Field, Header, IconButton, KV, Loading, PickerRow, Row, Screen, Sheet, Steps, Txt, confirm, notify } from '@/components/ui';
@@ -224,27 +224,39 @@ export default function VisitDetailScreen() {
 
       {sheet}
 
-      <Sheet visible={editing} onClose={() => setEditing(false)} title={v?.pickup ? 'Change pickup' : 'Add a pickup'} subtitle="The builder’s own cab picks the buyer up. After assigning a driver, tap WhatsApp to tell the buyer.">
-        <Field label="Pickup location" value={place} onChangeText={setPlace} icon="location-outline" placeholder="Area, landmark or shared location" />
-        <Field label="Drop" value={drop} onChangeText={setDrop} icon="flag-outline" placeholder="Venture sales gallery (default)" />
-        <PickerRow
-          icon="car-outline"
-          title={fleet.driver ? `Driver · ${fleet.driver.name}` : 'Pick driver & cab'}
-          subtitle={fleet.vehicle ? fleet.vehicle.registration : undefined}
-          onPress={() => setFleetOpen(true)}
-        />
-        <Button title="Save pickup" loading={busy === 'pickup'} onPress={savePickup} />
-      </Sheet>
-      <FleetPicker
-        visible={fleetOpen}
-        at={v?.pickup?.pickup_at ?? v?.scheduled_at ?? null}
-        value={fleet}
-        onClose={() => setFleetOpen(false)}
-        onDone={(c) => {
-          setFleet(c);
+      {/* The driver list shows inside this sheet: iPhone cannot open a second sheet on top of it. */}
+      <Sheet
+        visible={editing}
+        onClose={() => {
+          setEditing(false);
           setFleetOpen(false);
         }}
-      />
+        title={fleetOpen ? 'Driver & cab' : v?.pickup ? 'Change pickup' : 'Add a pickup'}
+        subtitle={fleetOpen ? fleetSubtitle(v?.pickup?.pickup_at ?? v?.scheduled_at ?? null) : 'The builder’s own cab picks the buyer up. After assigning a driver, tap WhatsApp to tell the buyer.'}>
+        {fleetOpen ? (
+          <FleetChooser
+            at={v?.pickup?.pickup_at ?? v?.scheduled_at ?? null}
+            value={fleet}
+            onBack={() => setFleetOpen(false)}
+            onDone={(c) => {
+              setFleet(c);
+              setFleetOpen(false);
+            }}
+          />
+        ) : (
+          <>
+            <Field label="Pickup location" value={place} onChangeText={setPlace} icon="location-outline" placeholder="Area, landmark or shared location" />
+            <Field label="Drop" value={drop} onChangeText={setDrop} icon="flag-outline" placeholder="Venture sales gallery (default)" />
+            <PickerRow
+              icon="car-outline"
+              title={fleet.driver ? `Driver · ${fleet.driver.name}` : 'Pick driver & cab'}
+              subtitle={fleet.vehicle ? fleet.vehicle.registration : undefined}
+              onPress={() => setFleetOpen(true)}
+            />
+            <Button title="Save pickup" loading={busy === 'pickup'} onPress={savePickup} />
+          </>
+        )}
+      </Sheet>
     </Screen>
   );
 }
