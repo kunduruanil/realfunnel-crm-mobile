@@ -10,6 +10,12 @@ export const UNIT_KINDS: { value: UnitKind; label: string }[] = [
   { value: 'villa', label: 'Villas' },
 ];
 
+/** "Plots", "Apartments", "Villas" for a venture's type (plots when the server does not say). */
+export const kindLabel = (k?: string | null) => UNIT_KINDS.find((x) => x.value === k)?.label ?? 'Plots';
+
+/** Price unit of a venture's base rate: per square yard for plots, per square foot otherwise. */
+export const rateUnit = (k?: string | null) => (k === 'apartment' || k === 'villa' ? 'sq ft' : 'sq yd');
+
 /** Singular noun: "plot", "apartment", "villa". */
 export const unitNoun = (k: UnitKind) => k;
 
