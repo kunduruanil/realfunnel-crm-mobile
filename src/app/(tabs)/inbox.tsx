@@ -1,10 +1,11 @@
 /**
  * Field Inbox: leads in sections (New / Interested / Visit booked).
- * Typing in search switches to GET /leads?q= (name, phone or summary) with a stage filter.
+ * A stage chip (or `?stage=` from a Home pipeline tile) lists that stage's leads, GET /leads?stage=; typing in search
+ * switches to GET /leads?q= (name, phone or summary), within the chosen stage.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
@@ -32,23 +33,27 @@ function useDebounced<T>(value: T, ms = 350) {
 export default function InboxScreen() {
   const [text, setText] = useState('');
   const q = useDebounced(text.trim());
-  const [stage, setStage] = useState<string>('');
+  // The stage lives in the route, so Home's pipeline tiles can open this tab on one stage.
+  const params = useLocalSearchParams<{ stage?: string }>();
+  const stage = params.stage && params.stage in STAGE_LABELS ? params.stage : '';
+  const setStage = (s: string) => router.setParams({ stage: s || undefined });
+  const filtered = !!q || !!stage;
   const [sources, setSources] = useState<string[]>([]);
   const [showSources, setShowSources] = useState(false);
 
   const inbox = useQuery({
     queryKey: ['inbox', sources],
     queryFn: () => api<Inbox>('/leads/inbox', { query: { sources, per_section: 20 } }),
-    enabled: !q,
+    enabled: !filtered,
   });
   const search = useQuery({
     queryKey: ['leads', q, stage, sources],
-    queryFn: () => api<Lead[]>('/leads', { query: { q, stage, sources, limit: 50 } }),
-    enabled: !!q,
+    queryFn: () => api<Lead[]>('/leads', { query: { q: q || undefined, stage: stage || undefined, sources, limit: q ? 50 : 200 } }),
+    enabled: filtered,
   });
   const sourceList = useQuery({ queryKey: ['sources'], queryFn: () => api<{ source: string; count: number }[]>('/leads/sources') });
 
-  const active = q ? search : inbox;
+  const active = filtered ? search : inbox;
 
   const header = (
     <Header back={false} eyebrow="FIELD INBOX" title="Leads">
@@ -89,26 +94,24 @@ export default function InboxScreen() {
         </Row>
       ) : null}
 
-      {q ? (
-        <>
-          <ChoiceChips
-            options={[{ value: '', label: 'All' }, ...Object.entries(STAGE_LABELS).map(([value, label]) => ({ value, label }))]}
-            value={stage}
-            onChange={setStage}
-          />
-          {search.data ? (
-            <Txt size={12} color={colors.muted}>
-              {search.data.length} result{search.data.length === 1 ? '' : 's'} for “{q}”
-            </Txt>
-          ) : null}
-        </>
+      <ChoiceChips
+        options={[{ value: '', label: 'All' }, ...Object.entries(STAGE_LABELS).map(([value, label]) => ({ value, label }))]}
+        value={stage}
+        onChange={setStage}
+      />
+      {filtered && search.data ? (
+        <Txt size={12} color={colors.muted}>
+          {search.data.length} {search.data.length === 1 ? 'lead' : 'leads'}
+          {stage ? ` in ${STAGE_LABELS[stage]}` : ''}
+          {q ? ` for “${q}”` : ''}
+        </Txt>
       ) : null}
 
       {active.isLoading ? <Loading /> : null}
       {active.error ? <ErrorBox error={active.error} onRetry={active.refetch} /> : null}
 
-      {q
-        ? search.data?.map((l) => <LeadRow key={l.id} lead={l} q={q} />)
+      {filtered
+        ? search.data?.map((l) => <LeadRow key={l.id} lead={l} q={q || undefined} />)
         : inbox.data?.sections.map((s) => (
             <View key={s.stage} style={{ gap: 10 }}>
               <Label>{`${STAGE_LABELS[s.stage] ?? s.title} (${s.total})`}</Label>
@@ -116,6 +119,7 @@ export default function InboxScreen() {
             </View>
           ))}
 
+      {!q && stage && search.data && !search.data.length ? <Empty text={`No leads in ${STAGE_LABELS[stage]}.`} icon="people-outline" /> : null}
       {q && search.data && !search.data.length ? (
         <Card tone="blue">
           <Empty text={`No lead matches “${q}”.`} icon="search" />
