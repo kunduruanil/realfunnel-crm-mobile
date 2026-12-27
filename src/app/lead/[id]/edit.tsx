@@ -178,6 +178,7 @@ export default function EditLead() {
             <UnitPicker
               visible={picking}
               kind={unitKind}
+              ventureId={q.data?.lead.venture_id}
               selectedId={unit?.id ?? null}
               onClose={() => setPicking(false)}
               onPick={(u) => {

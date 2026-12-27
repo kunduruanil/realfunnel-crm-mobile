@@ -14,7 +14,8 @@ import { api, errorMessage } from '@/lib/api';
 import { inr, parseAmount, rupees } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Bank, LeadIntel, LoanCheck, Unit } from '@/lib/types';
-import { aUnit, isHomeLoan, kindFromText, unitIcon, type UnitKind } from '@/lib/units';
+import { aUnit, isHomeLoan, kindFromText, kindLabel, unitIcon, type UnitKind } from '@/lib/units';
+import { useVenture } from '@/lib/useVenture';
 
 export default function LoanCheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,14 +34,17 @@ export default function LoanCheckScreen() {
   const [sending, setSending] = useState(false);
   const { send, sheet } = useSend();
   const [init, setInit] = useState(false);
+  // The lead's venture decides the property type (older servers do not send it: then the rep picks).
+  const { venture, settled } = useVenture(intel.data?.lead.venture_id);
+  const ventureKind = venture?.property_type;
 
-  // Start from the lead's target unit, if it has one.
-  if (intel.data && !init) {
+  // Start from the lead's target unit, else what the venture sells, else the lead's own words.
+  if (intel.data && !init && settled) {
     const d = intel.data;
     if (d.target_plot) {
       setType(d.target_plot.kind);
       setUnit(d.target_plot);
-    } else setType(kindFromText(d.lead.property_type));
+    } else setType(ventureKind ?? kindFromText(d.lead.property_type));
     setInit(true);
   }
 
@@ -110,15 +114,21 @@ export default function LoanCheckScreen() {
       {intel.error ? <ErrorBox error={intel.error} onRetry={intel.refetch} /> : null}
       {l ? (
         <>
-          <Segmented
-            options={[
-              { value: 'plot', label: 'Plot' },
-              { value: 'apartment', label: 'Apartment' },
-              { value: 'villa', label: 'Villa' },
-            ]}
-            value={type}
-            onChange={changeType}
-          />
+          {ventureKind ? (
+            <Txt size={12.5} color={colors.muted}>
+              {venture?.name} sells {kindLabel(ventureKind).toLowerCase()}: units and loan terms follow it.
+            </Txt>
+          ) : (
+            <Segmented
+              options={[
+                { value: 'plot', label: 'Plot' },
+                { value: 'apartment', label: 'Apartment' },
+                { value: 'villa', label: 'Villa' },
+              ]}
+              value={type}
+              onChange={changeType}
+            />
+          )}
           <Card label="Property">
             <PickerRow
               icon={unitIcon(type)}
@@ -192,10 +202,12 @@ export default function LoanCheckScreen() {
           <UnitPicker
             visible={picking}
             kind={type}
+            ventureId={l.venture_id}
             selectedId={unit?.id ?? null}
             onClose={() => setPicking(false)}
             onPick={(u) => {
               setUnit(u);
+              if (u && u.kind !== type) changeType(u.kind);
               setPicking(false);
               setResult(null);
             }}

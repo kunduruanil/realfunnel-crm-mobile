@@ -52,7 +52,7 @@ export default function BookVisit() {
   const preset = useQuery({ queryKey: ['lead', leadId], queryFn: () => api<LeadIntel>(`/leads/${leadId}`), enabled: !!leadId });
 
   const days = useMemo(() => nextDays(7), []);
-  const [lead, setLead] = useState<Pick<Lead, 'id' | 'name' | 'phone_masked' | 'property_type' | 'dnd'> | null>(null);
+  const [lead, setLead] = useState<Pick<Lead, 'id' | 'name' | 'phone_masked' | 'property_type' | 'dnd'> & { venture_id?: number } | null>(null);
   const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
   const [date, setDate] = useState(days[1].value);
   const [slot, setSlot] = useState('11:00');
@@ -193,6 +193,7 @@ export default function BookVisit() {
       <UnitPicker
         visible={picker === 'unit'}
         kind={unitKind}
+        ventureId={lead?.venture_id}
         selectedId={unit?.id ?? null}
         onClose={() => setPicker('')}
         onPick={(u) => {
