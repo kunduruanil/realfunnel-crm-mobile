@@ -22,6 +22,8 @@ export interface Venture {
   /** Units in inventory: the number the Units tab lists. */
   units_listed?: number | null;
   units_available?: number | null;
+  /** What the venture sells. Older servers do not send it (treat as plots). */
+  property_type?: UnitKind;
 }
 
 export interface Lead {

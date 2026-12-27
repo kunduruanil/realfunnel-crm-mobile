@@ -1,18 +1,21 @@
 /**
- * Unit Grid: plots, apartments or villas with status counts.
- * GET /plots?property_type=plot|apartment|villa&status=&tower=&config=
+ * Unit Grid: the units of the selected venture (plots, apartments or villas) with status counts.
+ * It always follows the venture picked in "Choose venture"; "Switch" opens that screen.
+ * GET /plots?status=&tower=&config=
  */
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Card, ChoiceChips, Empty, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Txt } from '@/components/ui';
+import Ionicons from '@expo/vector-icons/Ionicons';
+
+import { Card, ChoiceChips, Empty, ErrorBox, Header, Label, Loading, Row, Screen, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Unit } from '@/lib/types';
-import { UNIT_KINDS, unitsNoun, type UnitKind } from '@/lib/units';
+import { kindLabel, unitIcon, type UnitKind } from '@/lib/units';
 
 interface Grid {
   venture: { id: number; name: string } | null;
@@ -49,22 +52,16 @@ function Tile({ u }: { u: Unit }) {
 }
 
 export default function Units() {
-  const [type, setType] = useState<UnitKind>('plot');
   const [status, setStatus] = useState('');
   const [tower, setTower] = useState('');
   const [config, setConfig] = useState('');
 
   const q = useQuery({
-    queryKey: ['plots', type, status, tower, config],
-    queryFn: () => api<Grid>('/plots', { query: { property_type: type, status, tower, config } }),
+    queryKey: ['plots', status, tower, config],
+    // No property_type: the server then lists the selected venture's own units, whatever it sells.
+    queryFn: () => api<Grid>('/plots', { query: { status, tower, config } }),
   });
   const g = q.data;
-
-  function switchType(t: UnitKind) {
-    setType(t);
-    setTower('');
-    setConfig('');
-  }
 
   // Apartments: group by tower and floor so the grid reads like a building.
   const groups: { title: string; items: Unit[] }[] = [];
@@ -77,15 +74,25 @@ export default function Units() {
 
   return (
     <Screen
-      header={<Header back={false} eyebrow={g?.venture?.name ?? 'UNITS'} title="Units" subtitle={g ? `${g.counts.available} available · ${g.counts.hold} on hold · ${g.counts.sold} sold` : undefined} />}
+      header={<Header back={false} eyebrow={g?.venture?.name ?? 'UNITS'} title={g ? kindLabel(g.property_type) : 'Units'} subtitle={g ? `${g.counts.available} available · ${g.counts.hold} on hold · ${g.counts.sold} sold` : undefined} />}
       refreshing={q.isRefetching}
       onRefresh={q.refetch}
       gap={10}>
-      <Segmented
-        options={UNIT_KINDS}
-        value={type}
-        onChange={switchType}
-      />
+      {g?.venture ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Switch venture"
+          onPress={() => router.push('/venture')}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.lightBlue }}>
+          <Ionicons name={unitIcon(g.property_type)} size={20} color={colors.blue} />
+          <Txt weight="bold" style={{ flex: 1 }} numberOfLines={1}>
+            {g.venture.name} · {kindLabel(g.property_type)}
+          </Txt>
+          <Txt size={12.5} weight="bold" color={colors.blueText}>
+            Switch ›
+          </Txt>
+        </Pressable>
+      ) : null}
       <ChoiceChips
         options={[
           { value: '', label: `All ${g?.counts.all ?? ''}` },
@@ -105,7 +112,7 @@ export default function Units() {
 
       {q.isLoading ? <Loading /> : null}
       {q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> : null}
-      {g && !g.venture ? <Empty text={`None of your ventures sells ${unitsNoun(type)}.`} /> : null}
+      {g && !g.venture ? <Empty text="Choose a venture first: Home › Switch venture." /> : null}
       {g?.venture && !g.items.length ? <Empty text="No units match these filters." /> : null}
 
       {groups.map((grp, i) => (
