@@ -1,12 +1,13 @@
 /**
- * Send to buyer: choose venture documents; the rep's WhatsApp, email or SMS app opens with the links typed in.
+ * Send to buyer: choose venture documents; the rep's WhatsApp, a mail app (picker on Android) or the SMS app opens
+ * with the links typed in (`src/lib/compose.ts`).
  * GET /leads/{id}/brochures/link, then POST /leads/{id}/brochures once the rep confirms sending
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useSend } from '@/components/SendSheet';
 import { Button, Empty, ErrorBox, Header, Label, Loading, Row, Screen, Segmented, Txt, notify } from '@/components/ui';
@@ -38,8 +39,7 @@ export default function Brochure() {
       const r = await api<{ text: string; url: string }>(`/leads/${id}/brochures/link?channel=${channel}&${ids}`);
       await open({
         text: r.text,
-        // iPhone's Messages app takes the text after "&", Android after "?".
-        url: channel === 'sms' && Platform.OS === 'ios' ? r.url.replace('?body=', '&body=') : r.url,
+        url: r.url,
         app: channelName === 'email' ? 'Email' : channelName,
         to: lead.data?.lead.name,
         onSent: async () => {
