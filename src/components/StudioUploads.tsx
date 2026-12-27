@@ -1,6 +1,6 @@
 /**
  * Marketing Studio uploads: site progress photos, client feedback and sales demo videos for the selected venture.
- * Renders are made from the venture's newest 10 uploads.
+ * Renders are made from the venture's newest 10 uploads. Each upload is kept in S3: tap it to open, or share its link.
  * GET/POST /studio/context, DELETE /studio/context/{id}
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Card, ChoiceChips, Field, Row, Txt, confirm, notify } from '@/components/ui';
 import { api, errorMessage, uploadForm } from '@/lib/api';
 import { ago } from '@/lib/format';
+import { playMedia, shareMedia } from '@/lib/media';
 import { colors } from '@/lib/theme';
 
 type Kind = 'site_progress' | 'client_feedback' | 'sales_demo' | 'other';
@@ -23,6 +24,7 @@ interface Upload {
   file_name: string;
   content_type: string;
   url: string | null;
+  share_url?: string | null;
   created_at: string;
 }
 
@@ -150,13 +152,15 @@ export function StudioUploads() {
       ) : null}
       {uploads.slice(0, 12).map((u) => (
         <Row key={u.id} gap={10}>
-          {u.content_type.startsWith('image/') && u.url ? (
-            <Image source={{ uri: u.url }} style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: colors.line }} />
-          ) : (
-            <View style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: colors.line, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="videocam-outline" size={20} color={colors.muted} />
-            </View>
-          )}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Open ${u.file_name}`} disabled={!u.url} onPress={() => u.url && playMedia(u.url)}>
+            {u.content_type.startsWith('image/') && u.url ? (
+              <Image source={{ uri: u.url }} style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: colors.line }} />
+            ) : (
+              <View style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: colors.line, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="videocam-outline" size={20} color={colors.muted} />
+              </View>
+            )}
+          </Pressable>
           <View style={{ flex: 1, gap: 1 }}>
             <Txt size={13} weight="bold" numberOfLines={1}>
               {u.note || u.file_name}
@@ -165,11 +169,20 @@ export function StudioUploads() {
               {KIND_LABEL[u.kind] ?? u.kind} · {ago(u.created_at)}
             </Txt>
           </View>
+          {u.share_url ?? u.url ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Share ${u.file_name}`}
+              hitSlop={10}
+              onPress={() => shareMedia((u.share_url ?? u.url)!, u.note || KIND_LABEL[u.kind] || 'Site update')}>
+              <Ionicons name="share-social-outline" size={18} color={colors.blue} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Delete ${u.file_name}`}
             hitSlop={10}
-            onPress={() => confirm('Delete this upload?', 'It will not be used in new renders. Finished videos are kept.', () => remove.mutate(u.id), 'Delete')}>
+            onPress={() => confirm('Delete this upload?', 'It will not be used in new renders, and links already shared stop working. Finished videos are kept.', () => remove.mutate(u.id), 'Delete')}>
             <Ionicons name="trash-outline" size={18} color={colors.red} />
           </Pressable>
         </Row>
