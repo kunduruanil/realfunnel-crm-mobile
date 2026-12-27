@@ -124,12 +124,17 @@ export default function Studio() {
                       />
                     </>
                   ) : (
-                    <Chip label={o.status} tone={tone(o.status)} />
+                    <Chip label={j.simulated && o.status === 'ready' ? 'demo' : o.status} tone={j.simulated && o.status === 'ready' ? 'grey' : tone(o.status)} />
                   )}
                 </Row>
               );
             })}
           </View>
+          {j.simulated ? (
+            <Txt size={12} color={colors.amber}>
+              Demo job: no video was made, because AI rendering is off on the server. Ask your admin to turn it on, then render again.
+            </Txt>
+          ) : null}
           {j.status === 'failed' ? (
             <Button title="Retry" kind="secondary" small onPress={() => act.mutate({ id: j.id, action: 'retry' })} />
           ) : j.simulated && !j.all_ready ? (
