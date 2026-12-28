@@ -211,6 +211,20 @@ export interface Visit {
   plot: { id: number; number: number; kind: string; label: string } | null;
   pickup: Pickup | null;
   steps: Step[];
+  /** What the rep can do now (older servers do not send these). */
+  can_reschedule?: boolean;
+  can_edit_pickup?: boolean;
+  can_undo?: boolean;
+  /** Status the undo goes back to, e.g. "Driver on the way to buyer". */
+  undo_label?: string | null;
+  confirmed_at?: string | null;
+  reschedule_count?: number;
+  /** From when the trip, check-in, completion and no-show can be recorded. */
+  starts_from?: string | null;
+  /** `late`, or within 24 hours: `driver`, `cab`, `confirm`. */
+  attention?: string[];
+  /** Only after a move: `driver` / `cab` that were busy at the new time and were removed. */
+  released?: string[];
 }
 
 export interface VisitDetail extends Visit {

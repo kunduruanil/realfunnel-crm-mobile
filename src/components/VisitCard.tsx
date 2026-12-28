@@ -1,4 +1,4 @@
-/** One site visit in the list: buyer, time, unit, status bar and the pickup (driver, cab, places). */
+/** One site visit in the list: buyer, time, unit, what needs attention, status bar and the pickup (driver, cab, places). */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
@@ -7,6 +7,7 @@ import { Avatar, Card, Chip, Divider, IconButton, Row, StepBar, Txt } from '@/co
 import { time } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Visit } from '@/lib/types';
+import { ATTENTION_LABEL } from '@/lib/visits';
 
 export function statusTone(status: string): 'blue' | 'green' | 'grey' | 'red' | 'amber' {
   if (status === 'completed' || status === 'checked_in') return 'green';
@@ -47,6 +48,16 @@ export function VisitCard({ v }: { v: Visit }) {
         </View>
         <Chip label={v.status_label} tone={statusTone(v.status)} />
       </Row>
+      {v.attention?.length ? (
+        <Row gap={6} style={{ flexWrap: 'wrap' }}>
+          {v.attention.map((a) => (
+            <Chip key={a} label={ATTENTION_LABEL[a] ?? a} tone="amber" />
+          ))}
+          {v.confirmed_at ? <Chip label="Confirmed" tone="green" /> : null}
+        </Row>
+      ) : v.confirmed_at && (v.status === 'scheduled' || v.status === 'driver_assigned') ? (
+        <Chip label="Confirmed" tone="green" />
+      ) : null}
       <StepBar steps={v.steps} />
       {p ? (
         <>
