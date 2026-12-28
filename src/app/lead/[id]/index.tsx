@@ -99,8 +99,7 @@ export default function LeadIntelScreen() {
                   v={d.target_plot ? `${d.target_plot.label} (${inr(d.target_plot.price)})` : 'Not set'}
                   color={d.target_plot ? colors.blueText : colors.muted}
                 />
-                <KV k="CIBIL" v={l.cibil_score ? String(l.cibil_score) : 'Not checked'} />
-                {d.loan.loan_amount ? <KV k="Loan" v={`${inr(d.loan.loan_amount)} · ${d.loan.bank ?? ''}`} /> : null}
+                {d.loan.loan_amount ? <KV k="Loan" v={`${inr(d.loan.loan_amount)}${d.loan.bank ? ` · ${d.loan.bank}` : ''}`} /> : null}
               </Card>
               {d.token_hold ? (
                 <Card tone="amber" label="Token hold" onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.token_hold!.id } })}>

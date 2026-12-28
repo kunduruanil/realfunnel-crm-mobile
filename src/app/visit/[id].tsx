@@ -421,7 +421,7 @@ export default function VisitDetailScreen() {
           <Card label="Buyer context" onPress={() => router.push({ pathname: '/lead/[id]', params: { id: v.lead_id } })}>
             <KV k="Intent" v={v.buyer_context.intent} />
             <KV k="Budget" v={budget(v.buyer_context.budget_min, v.buyer_context.budget_max)} />
-            <KV k="CIBIL · loan" v={`${v.buyer_context.cibil ?? '—'} · ${inr(v.buyer_context.loan_amount)}`} />
+            <KV k="Loan" v={inr(v.buyer_context.loan_amount)} />
             <KV k="Source" v={v.buyer_context.source} />
             <Txt size={12.5} weight="bold" color={colors.blueText}>
               Open lead ›
