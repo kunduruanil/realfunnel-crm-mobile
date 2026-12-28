@@ -160,7 +160,8 @@ export interface Hold {
   paid_at: string | null;
   plot: Unit;
   lead: { id: number; name: string };
-  esign_id: number | null;
+  /** The builder's booking form, recorded once signed on paper. Missing from older servers. */
+  booking_form?: { signed: boolean; signed_at: string | null };
   /** Razorpay link for the token, once created. Missing from older servers. */
   payment_link_url?: string | null;
   /** Why a token link cannot be created yet (no Razorpay account for the builder), or null. Missing from older servers. */
@@ -176,16 +177,6 @@ export interface Receipt {
   allotment: string;
   payment: string;
   status: string;
-}
-
-export interface ESign {
-  id: number;
-  hold_id: number;
-  document_name: string;
-  status: string;
-  auto_remind: boolean;
-  signers: { id: number; name: string; role: string; status: string }[];
-  steps: Step[];
 }
 
 export interface Pickup {

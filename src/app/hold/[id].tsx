@@ -1,6 +1,7 @@
 /**
- * Hold Confirmed: status, digital receipt, token payment link, mark token paid, release, and start Aadhaar eSign.
- * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel|esign
+ * Hold Confirmed: status, digital receipt, token payment link, mark token paid, booking form signed on paper, release.
+ * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel;
+ * POST and DELETE /holds/{id}/booking-form
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -12,7 +13,7 @@ import { Button, Card, Chip, ErrorBox, Field, Header, KV, Loading, Screen, Txt, 
 import { api, errorMessage } from '@/lib/api';
 import { dayTime, inr, rupees } from '@/lib/format';
 import { colors } from '@/lib/theme';
-import type { ESign, Hold, Receipt } from '@/lib/types';
+import type { Hold, Receipt } from '@/lib/types';
 
 const statusTone = (s: string) => (s === 'paid' || s === 'confirmed' ? 'green' : s === 'pending_payment' ? 'amber' : s === 'cancelled' || s === 'expired' ? 'red' : 'blue');
 
@@ -98,27 +99,6 @@ export default function HoldScreen() {
           subtitle={h ? `${h.lead.name} · ${h.plot.area_label} · ${inr(h.plot.price)}` : undefined}
         />
       }
-      footer={
-        h ? (
-          h.esign_id ? (
-            <Button title="Open eSign" icon="create-outline" flex onPress={() => router.push({ pathname: '/esign/[id]', params: { id: h.esign_id! } })} />
-          ) : (
-            <Button
-              title="Start Aadhaar eSign"
-              icon="create-outline"
-              flex
-              loading={busy === 'esign'}
-              disabled={!open}
-              onPress={() =>
-                run('esign', async () => {
-                  const e = await api<ESign>(`/holds/${id}/esign`, { method: 'POST' });
-                  router.push({ pathname: '/esign/[id]', params: { id: e.id } });
-                })
-              }
-            />
-          )
-        ) : null
-      }
       refreshing={hold.isRefetching}
       onRefresh={() => {
         hold.refetch();
@@ -190,6 +170,49 @@ export default function HoldScreen() {
                 disabled={ref.trim().length < 3}
                 onPress={() => run('pay', () => api(`/holds/${id}/payment`, { method: 'POST', body: { payment_ref: ref.trim() } }))}
               />
+            </Card>
+          ) : null}
+          {h.status === 'paid' && h.booking_form ? (
+            <Card label="Booking form" tone={h.booking_form.signed ? 'green' : undefined}>
+              {h.booking_form.signed ? (
+                <>
+                  <Txt weight="bold">
+                    Signed{h.booking_form.signed_at ? ` on paper · ${dayTime(h.booking_form.signed_at)}` : ''}
+                  </Txt>
+                  {h.booking_form.signed_at ? (
+                    <Button
+                      title="Undo"
+                      kind="ghost"
+                      small
+                      loading={busy === 'unsign'}
+                      onPress={() =>
+                        confirm('Undo the signed booking form?', `${h.lead.name} goes back to the token stage.`, () => run('unsign', () => api(`/holds/${id}/booking-form`, { method: 'DELETE' })), 'Undo')
+                      }
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Txt size={12.5} color={colors.muted}>
+                    Use the builder’s own printed form. Record it here once the buyer and the builder have both signed.
+                  </Txt>
+                  <Button
+                    title="Signed on paper"
+                    icon="create-outline"
+                    small
+                    loading={busy === 'sign'}
+                    onPress={() =>
+                      confirm(
+                        'Have both signed the booking form?',
+                        `${h.lead.name} moves to Closed. Nothing is sent to the buyer.`,
+                        () => run('sign', () => api(`/holds/${id}/booking-form`, { method: 'POST' })),
+                        'Both signed',
+                        { tone: 'success' },
+                      )
+                    }
+                  />
+                </>
+              )}
             </Card>
           ) : null}
           {open ? (
