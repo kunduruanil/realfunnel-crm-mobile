@@ -160,8 +160,6 @@ export interface Hold {
   paid_at: string | null;
   plot: Unit;
   lead: { id: number; name: string };
-  /** The builder's booking form, recorded once signed on paper. Missing from older servers. */
-  booking_form?: { signed: boolean; signed_at: string | null };
   /** Razorpay link for the token, once created. Missing from older servers. */
   payment_link_url?: string | null;
   /** Why a token link cannot be created yet (no Razorpay account for the builder), or null. Missing from older servers. */

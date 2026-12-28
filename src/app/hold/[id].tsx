@@ -1,7 +1,6 @@
 /**
- * Hold Confirmed: status, digital receipt, token payment link, mark token paid, booking form signed on paper, release.
- * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel;
- * POST and DELETE /holds/{id}/booking-form
+ * Hold Confirmed: status, digital receipt, token payment link, mark token paid (the unit is then sold), release.
+ * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -58,7 +57,7 @@ export default function HoldScreen() {
     try {
       const now = await api<Hold>(`/holds/${id}/check-payment`, { method: 'POST' });
       refresh();
-      if (now.status === 'paid') notify('Token received', `${rupees(now.amount)} paid. You can send the receipt now.`, { tone: 'success' });
+      if (now.status === 'paid') notify('Token received', `${rupees(now.amount)} paid. ${now.plot.label} is now sold. You can send the receipt.`, { tone: 'success' });
       else notify('Not paid yet', 'The buyer has not paid this link yet.', { tone: 'warning' });
     } catch (e) {
       notify('Could not check the payment', errorMessage(e));
@@ -89,12 +88,13 @@ export default function HoldScreen() {
   }
 
   const open = h && ['pending_payment', 'paid'].includes(h.status);
+  const sold = h?.status === 'paid';
 
   return (
     <Screen
       header={
         <Header
-          eyebrow="HOLD CONFIRMED"
+          eyebrow={sold ? 'UNIT SOLD' : 'HOLD CONFIRMED'}
           title={h?.plot.label ?? 'Hold'}
           subtitle={h ? `${h.lead.name} · ${h.plot.area_label} · ${inr(h.plot.price)}` : undefined}
         />
@@ -112,8 +112,7 @@ export default function HoldScreen() {
             <Chip label={h.status.replace('_', ' ')} tone={statusTone(h.status)} />
             <Txt weight="bold">Token {rupees(h.amount)} · {h.payment_mode === 'upi_qr' ? 'UPI QR' : 'online payment'}</Txt>
             <Txt size={12.5} color={colors.muted}>
-              Hold expires {dayTime(h.expires_at)}
-              {h.paid_at ? ` · paid ${dayTime(h.paid_at)}` : ''}
+              {sold ? `Paid${h.paid_at ? ` ${dayTime(h.paid_at)}` : ''} · ${h.plot.label} is sold to ${h.lead.name}` : `Hold expires ${dayTime(h.expires_at)}`}
             </Txt>
           </Card>
           {receipt.data ? (
@@ -168,68 +167,33 @@ export default function HoldScreen() {
                 small
                 loading={busy === 'pay'}
                 disabled={ref.trim().length < 3}
-                onPress={() => run('pay', () => api(`/holds/${id}/payment`, { method: 'POST', body: { payment_ref: ref.trim() } }))}
+                onPress={() =>
+                  confirm(
+                    'Mark the token as paid?',
+                    `${h.plot.label} will be marked sold to ${h.lead.name}. Do this only after the money has arrived.`,
+                    () => run('pay', () => api(`/holds/${id}/payment`, { method: 'POST', body: { payment_ref: ref.trim() } })),
+                    'Yes, paid',
+                    { tone: 'success' },
+                  )
+                }
               />
-            </Card>
-          ) : null}
-          {h.status === 'paid' && h.booking_form ? (
-            <Card label="Booking form" tone={h.booking_form.signed ? 'green' : undefined}>
-              {h.booking_form.signed ? (
-                <>
-                  <Txt weight="bold">
-                    Signed{h.booking_form.signed_at ? ` on paper · ${dayTime(h.booking_form.signed_at)}` : ''}
-                  </Txt>
-                  {h.booking_form.signed_at ? (
-                    <Button
-                      title="Undo"
-                      kind="ghost"
-                      small
-                      loading={busy === 'unsign'}
-                      onPress={() =>
-                        confirm('Undo the signed booking form?', `${h.lead.name} goes back to the token stage.`, () => run('unsign', () => api(`/holds/${id}/booking-form`, { method: 'DELETE' })), 'Undo')
-                      }
-                    />
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <Txt size={12.5} color={colors.muted}>
-                    Use the builder’s own printed form. Record it here once the buyer and the builder have both signed.
-                  </Txt>
-                  <Button
-                    title="Signed on paper"
-                    icon="create-outline"
-                    small
-                    loading={busy === 'sign'}
-                    onPress={() =>
-                      confirm(
-                        'Have both signed the booking form?',
-                        `${h.lead.name} moves to Closed. Nothing is sent to the buyer.`,
-                        () => run('sign', () => api(`/holds/${id}/booking-form`, { method: 'POST' })),
-                        'Both signed',
-                        { tone: 'success' },
-                      )
-                    }
-                  />
-                </>
-              )}
             </Card>
           ) : null}
           {open ? (
             <Button
-              title="Release hold"
+              title={sold ? 'Cancel this sale' : 'Release hold'}
               kind="danger"
               small
               loading={busy === 'cancel'}
               onPress={() =>
                 confirm(
-                  h.status === 'paid' ? 'Release a paid hold?' : 'Release this hold?',
+                  sold ? 'Cancel this sale?' : 'Release this hold?',
                   h.status === 'paid'
-                    ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale and the token must be refunded.`
+                    ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale. The app does not refund the token: that is done separately.`
                     : `${h.plot.label} goes back to available.`,
                   () => run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
-                  h.status === 'paid' ? 'Release & refund' : 'Release',
-                  { noLabel: 'Keep hold' },
+                  sold ? 'Cancel the sale' : 'Release',
+                  { noLabel: sold ? 'Keep the sale' : 'Keep hold' },
                 )
               }
             />
