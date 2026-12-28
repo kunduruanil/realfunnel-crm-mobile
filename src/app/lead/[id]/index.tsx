@@ -102,12 +102,12 @@ export default function LeadIntelScreen() {
                 {d.loan.loan_amount ? <KV k="Loan" v={`${inr(d.loan.loan_amount)}${d.loan.bank ? ` · ${d.loan.bank}` : ''}`} /> : null}
               </Card>
               {d.token_hold ? (
-                <Card tone="amber" label="Token hold" onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.token_hold!.id } })}>
+                <Card tone={d.token_hold.status === 'paid' ? 'green' : 'amber'} label={d.token_hold.status === 'paid' ? 'Unit sold' : 'Token hold'} onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.token_hold!.id } })}>
                   <Txt weight="bold">
-                    {d.token_hold.plot?.label ?? 'Unit'} · {d.token_hold.status.replace('_', ' ')}
+                    {d.token_hold.plot?.label ?? 'Unit'} · {d.token_hold.status === 'paid' ? 'token paid' : d.token_hold.status.replace('_', ' ')}
                   </Txt>
-                  <Txt size={12.5} color={colors.amber}>
-                    Expires {dayTime(d.token_hold.expires_at)} · tap to open
+                  <Txt size={12.5} color={d.token_hold.status === 'paid' ? colors.muted : colors.amber}>
+                    {d.token_hold.status === 'pending_payment' ? `Expires ${dayTime(d.token_hold.expires_at)} · ` : ''}Tap to open
                   </Txt>
                 </Card>
               ) : null}

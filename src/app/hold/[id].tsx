@@ -1,6 +1,6 @@
 /**
- * Hold Confirmed: status, digital receipt, token payment link, mark token paid, release, and start Aadhaar eSign.
- * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel|esign
+ * Hold Confirmed: status, digital receipt, token payment link, mark token paid (the unit is then sold), release.
+ * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -12,7 +12,7 @@ import { Button, Card, Chip, ErrorBox, Field, Header, KV, Loading, Screen, Txt, 
 import { api, errorMessage } from '@/lib/api';
 import { dayTime, inr, rupees } from '@/lib/format';
 import { colors } from '@/lib/theme';
-import type { ESign, Hold, Receipt } from '@/lib/types';
+import type { Hold, Receipt } from '@/lib/types';
 
 const statusTone = (s: string) => (s === 'paid' || s === 'confirmed' ? 'green' : s === 'pending_payment' ? 'amber' : s === 'cancelled' || s === 'expired' ? 'red' : 'blue');
 
@@ -57,7 +57,7 @@ export default function HoldScreen() {
     try {
       const now = await api<Hold>(`/holds/${id}/check-payment`, { method: 'POST' });
       refresh();
-      if (now.status === 'paid') notify('Token received', `${rupees(now.amount)} paid. You can send the receipt now.`, { tone: 'success' });
+      if (now.status === 'paid') notify('Token received', `${rupees(now.amount)} paid. ${now.plot.label} is now sold. You can send the receipt.`, { tone: 'success' });
       else notify('Not paid yet', 'The buyer has not paid this link yet.', { tone: 'warning' });
     } catch (e) {
       notify('Could not check the payment', errorMessage(e));
@@ -88,36 +88,16 @@ export default function HoldScreen() {
   }
 
   const open = h && ['pending_payment', 'paid'].includes(h.status);
+  const sold = h?.status === 'paid';
 
   return (
     <Screen
       header={
         <Header
-          eyebrow="HOLD CONFIRMED"
+          eyebrow={sold ? 'UNIT SOLD' : 'HOLD CONFIRMED'}
           title={h?.plot.label ?? 'Hold'}
           subtitle={h ? `${h.lead.name} · ${h.plot.area_label} · ${inr(h.plot.price)}` : undefined}
         />
-      }
-      footer={
-        h ? (
-          h.esign_id ? (
-            <Button title="Open eSign" icon="create-outline" flex onPress={() => router.push({ pathname: '/esign/[id]', params: { id: h.esign_id! } })} />
-          ) : (
-            <Button
-              title="Start Aadhaar eSign"
-              icon="create-outline"
-              flex
-              loading={busy === 'esign'}
-              disabled={!open}
-              onPress={() =>
-                run('esign', async () => {
-                  const e = await api<ESign>(`/holds/${id}/esign`, { method: 'POST' });
-                  router.push({ pathname: '/esign/[id]', params: { id: e.id } });
-                })
-              }
-            />
-          )
-        ) : null
       }
       refreshing={hold.isRefetching}
       onRefresh={() => {
@@ -132,8 +112,7 @@ export default function HoldScreen() {
             <Chip label={h.status.replace('_', ' ')} tone={statusTone(h.status)} />
             <Txt weight="bold">Token {rupees(h.amount)} · {h.payment_mode === 'upi_qr' ? 'UPI QR' : 'online payment'}</Txt>
             <Txt size={12.5} color={colors.muted}>
-              Hold expires {dayTime(h.expires_at)}
-              {h.paid_at ? ` · paid ${dayTime(h.paid_at)}` : ''}
+              {sold ? `Paid${h.paid_at ? ` ${dayTime(h.paid_at)}` : ''} · ${h.plot.label} is sold to ${h.lead.name}` : `Hold expires ${dayTime(h.expires_at)}`}
             </Txt>
           </Card>
           {receipt.data ? (
@@ -188,25 +167,33 @@ export default function HoldScreen() {
                 small
                 loading={busy === 'pay'}
                 disabled={ref.trim().length < 3}
-                onPress={() => run('pay', () => api(`/holds/${id}/payment`, { method: 'POST', body: { payment_ref: ref.trim() } }))}
+                onPress={() =>
+                  confirm(
+                    'Mark the token as paid?',
+                    `${h.plot.label} will be marked sold to ${h.lead.name}. Do this only after the money has arrived.`,
+                    () => run('pay', () => api(`/holds/${id}/payment`, { method: 'POST', body: { payment_ref: ref.trim() } })),
+                    'Yes, paid',
+                    { tone: 'success' },
+                  )
+                }
               />
             </Card>
           ) : null}
           {open ? (
             <Button
-              title="Release hold"
+              title={sold ? 'Cancel this sale' : 'Release hold'}
               kind="danger"
               small
               loading={busy === 'cancel'}
               onPress={() =>
                 confirm(
-                  h.status === 'paid' ? 'Release a paid hold?' : 'Release this hold?',
+                  sold ? 'Cancel this sale?' : 'Release this hold?',
                   h.status === 'paid'
-                    ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale and the token must be refunded.`
+                    ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale. The app does not refund the token: that is done separately.`
                     : `${h.plot.label} goes back to available.`,
                   () => run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
-                  h.status === 'paid' ? 'Release & refund' : 'Release',
-                  { noLabel: 'Keep hold' },
+                  sold ? 'Cancel the sale' : 'Release',
+                  { noLabel: sold ? 'Keep the sale' : 'Keep hold' },
                 )
               }
             />

@@ -26,7 +26,7 @@ export default function UnitDetail() {
   const u = d?.plot;
 
   const footer = !d ? null : d.active_hold ? (
-    <Button title="Open the hold" icon="lock-closed-outline" flex onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.active_hold!.id } })} />
+    <Button title={d.active_hold.status === 'paid' ? 'Sold · open the sale' : 'Open the hold'} icon="lock-closed-outline" flex onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.active_hold!.id } })} />
   ) : u?.status === 'available' ? (
     <Button title={`Token hold · ${d.payment.token_hold_hours} h`} icon="lock-closed-outline" flex onPress={() => router.push({ pathname: '/unit/[id]/hold', params: { id: id! } })} />
   ) : (
