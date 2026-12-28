@@ -1,4 +1,4 @@
-/** Token Hold: hold a unit for a buyer. POST /plots/{id}/holds. The next screen shares the details on WhatsApp. */
+/** Token Hold: hold a unit for a buyer. POST /plots/{id}/holds. The next screen sends the payment link on WhatsApp. */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -26,7 +26,7 @@ export default function TokenHold() {
   });
   const preset = useQuery({ queryKey: ['lead', leadId], queryFn: () => api<LeadIntel>(`/leads/${leadId}`), enabled: !!leadId });
   const [lead, setLead] = useState<Pick<Lead, 'id' | 'name' | 'phone_masked'> | null>(null);
-  const [amount, setAmount] = useState('50000');
+  const [typed, setAmount] = useState<string | null>(null);
   const [mode, setMode] = useState<'gateway_link' | 'upi_qr'>('gateway_link');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,6 +36,7 @@ export default function TokenHold() {
 
   const min = unit.data?.payment.token_min_amount ?? DEFAULT_MIN_TOKEN;
   const price = unit.data?.plot.price ?? Infinity;
+  const amount = typed ?? String(min); // starts at the builder's minimum token
   const value = parseAmount(amount); // understands "50000", "50k", "1 L", "₹1,00,000"
   const problem =
     value === null
@@ -106,7 +107,7 @@ export default function TokenHold() {
           hint={`Minimum ${inr(min)} · 100% refundable if the deal doesn't go ahead.`}
         />
         <ChoiceChips
-          options={QUICK.filter((q) => q >= min && q <= price).map((q) => ({ value: String(q), label: short(q) }))}
+          options={[...new Set([min, ...QUICK])].filter((q) => q >= min && q <= price).map((q) => ({ value: String(q), label: short(q) }))}
           value={value !== null ? String(value) : null}
           onChange={(v) => {
             setAmount(v);
@@ -122,7 +123,9 @@ export default function TokenHold() {
           onChange={setMode}
         />
         <Txt size={12} color={colors.muted}>
-          No payment link is sent. Share your payment details with the buyer, then mark the token paid.
+          {mode === 'gateway_link'
+            ? 'After you confirm, send the buyer the payment link on WhatsApp from the next screen.'
+            : 'Share your UPI QR with the buyer, then mark the token paid on the next screen.'}
         </Txt>
       </Card>
       {unit.data ? (
