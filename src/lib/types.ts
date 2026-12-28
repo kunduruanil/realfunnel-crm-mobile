@@ -131,7 +131,7 @@ export interface LoanCheck {
   gateway_link_sent: boolean;
   payment_link_id: string | null;
   payment_link_url: string | null;
-  /** Why a payment link cannot be created yet (no Razorpay account), or null. Missing from older servers. */
+  /** Why a loan fee link cannot be created yet (RealFunnel's account is not set up), or null. Missing from older servers. */
   payment_issue?: string | null;
   created_at: string;
 }
@@ -167,6 +167,10 @@ export interface Hold {
   plot: Unit;
   lead: { id: number; name: string };
   esign_id: number | null;
+  /** Razorpay link for the token, once created. Missing from older servers. */
+  payment_link_url?: string | null;
+  /** Why a token link cannot be created yet (no Razorpay account for the builder), or null. Missing from older servers. */
+  payment_issue?: string | null;
 }
 
 export interface Receipt {

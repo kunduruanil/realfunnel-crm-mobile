@@ -1,10 +1,11 @@
 /**
- * Hold Confirmed: status, digital receipt, mark token paid, release, and start Aadhaar eSign.
- * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/payment|cancel|esign
+ * Hold Confirmed: status, digital receipt, token payment link, mark token paid, release, and start Aadhaar eSign.
+ * GET /holds/{id}, /holds/{id}/receipt, /holds/{id}/share; POST /holds/{id}/send-link|check-payment|payment|cancel|esign
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { Linking } from 'react-native';
 
 import { useSend } from '@/components/SendSheet';
 import { Button, Card, Chip, ErrorBox, Field, Header, KV, Loading, Screen, Txt, confirm, notify } from '@/components/ui';
@@ -25,12 +26,15 @@ export default function HoldScreen() {
   const { send, sheet } = useSend();
   const h = hold.data;
 
-  /** Hold details before payment, the receipt after it. */
-  async function share() {
+  /** Open WhatsApp with the hold details or receipt (`share`), or with the token payment link (`link`). */
+  async function share(what: 'share' | 'link') {
     if (!h) return;
-    setBusy('share');
+    setBusy(what);
     try {
-      const r = await api<{ text: string; whatsapp_url: string }>(`/holds/${id}/share`);
+      const r = await (what === 'link'
+        ? api<{ text: string; whatsapp_url: string }>(`/holds/${id}/send-link`, { method: 'POST' })
+        : api<{ text: string; whatsapp_url: string }>(`/holds/${id}/share`));
+      if (what === 'link') qc.invalidateQueries({ queryKey: ['hold', id] });
       await send({
         text: r.text,
         url: r.whatsapp_url,
@@ -41,7 +45,22 @@ export default function HoldScreen() {
         },
       });
     } catch (e) {
-      notify('Could not share on WhatsApp', errorMessage(e));
+      notify(what === 'link' ? 'Could not send the link' : 'Could not share on WhatsApp', errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Ask Razorpay whether the buyer paid the link. */
+  async function checkPayment() {
+    setBusy('check');
+    try {
+      const now = await api<Hold>(`/holds/${id}/check-payment`, { method: 'POST' });
+      refresh();
+      if (now.status === 'paid') notify('Token received', `${rupees(now.amount)} paid. You can send the receipt now.`, { tone: 'success' });
+      else notify('Not paid yet', 'The buyer has not paid this link yet.', { tone: 'warning' });
+    } catch (e) {
+      notify('Could not check the payment', errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -61,6 +80,7 @@ export default function HoldScreen() {
       await fn();
       refresh();
     } catch (e) {
+      refresh(); // e.g. the buyer paid just before the hold was released
       notify('Action failed', errorMessage(e));
     } finally {
       setBusy(null);
@@ -126,17 +146,41 @@ export default function HoldScreen() {
               <KV k="Payment" v={receipt.data.payment} />
             </Card>
           ) : null}
+          {h.status === 'pending_payment' ? (
+            <Card label="Token payment link">
+              <Button
+                title={h.payment_link_url ? 'Send the link again on WhatsApp' : `Send ${rupees(h.amount)} payment link on WhatsApp`}
+                icon="logo-whatsapp"
+                small
+                loading={busy === 'link'}
+                onPress={() => share('link')}
+              />
+              {h.payment_issue ? (
+                <Txt size={12} color={colors.amber}>
+                  {h.payment_issue}
+                </Txt>
+              ) : null}
+              {h.payment_link_url ? (
+                <>
+                  <Button title="Check payment" icon="refresh" kind="secondary" small loading={busy === 'check'} onPress={checkPayment} />
+                  <Txt size={12.5} weight="bold" color={colors.blueText} onPress={() => Linking.openURL(h.payment_link_url!)}>
+                    Open the payment link
+                  </Txt>
+                </>
+              ) : null}
+            </Card>
+          ) : null}
           {open ? (
             <Button
               title={h.status === 'paid' ? 'Send receipt on WhatsApp' : 'Send hold details on WhatsApp'}
               icon="logo-whatsapp"
               kind="secondary"
               loading={busy === 'share'}
-              onPress={share}
+              onPress={() => share('share')}
             />
           ) : null}
           {h.status === 'pending_payment' ? (
-            <Card label="Token received?">
+            <Card label="Paid another way?">
               <Field value={ref} onChangeText={setRef} placeholder="UTR / payment reference" autoCapitalize="characters" />
               <Button
                 title="Mark token paid"
