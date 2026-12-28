@@ -109,7 +109,6 @@ export default function CallScreen() {
           <Card label="Talking points">
             <KV k="Target unit" v={intel.data?.target_plot ? `${intel.data.target_plot.label} · ${inr(intel.data.target_plot.price)}` : '—'} />
             <KV k="Budget" v={budget(l.budget_min, l.budget_max)} />
-            <KV k="CIBIL" v={l.cibil_score ? String(l.cibil_score) : '—'} />
             <KV k="Intent" v={`${intel.data?.intent.score ?? '—'} / 100 · ${intel.data?.intent.band ?? ''}`} />
           </Card>
           <Card label="Quick note">

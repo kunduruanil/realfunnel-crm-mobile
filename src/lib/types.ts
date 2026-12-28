@@ -120,7 +120,8 @@ export interface LoanCheck {
   property_type: UnitKind;
   plot_id: number | null;
   cibil_score: number | null;
-  bank: string;
+  /** Bank the buyer wants, in the rep's words; null if not decided. */
+  bank: string | null;
   property_price: number;
   ltv_percent: number;
   down_payment: number;
@@ -134,13 +135,6 @@ export interface LoanCheck {
   /** Why a loan fee link cannot be created yet (RealFunnel's account is not set up), or null. Missing from older servers. */
   payment_issue?: string | null;
   created_at: string;
-}
-
-export interface Bank {
-  code: string;
-  name: string;
-  starting_rate: number;
-  apf_linked: boolean;
 }
 
 export interface DocumentItem {

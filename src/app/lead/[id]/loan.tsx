@@ -1,32 +1,34 @@
 /**
- * Loan & CIBIL check for a plot, an apartment or a villa, then a Razorpay payment link to the buyer.
- * POST /leads/{id}/loan-checks, GET /loan/banks, POST /loan-checks/{id}/send-link (creates it), /link-sent (rep sent it)
+ * Loan check for a plot, an apartment or a villa, then a Razorpay payment link to the buyer.
+ * POST /leads/{id}/loan-checks, POST /loan-checks/{id}/send-link (creates it), /link-sent (rep sent it)
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking } from 'react-native';
 
 import { useSend } from '@/components/SendSheet';
 import { UnitPicker } from '@/components/UnitPicker';
-import { Button, Card, ChoiceChips, Chip, ErrorBox, Field, Header, KV, Loading, PickerRow, Radio, Screen, Segmented, Txt, notify } from '@/components/ui';
+import { Button, Card, ChoiceChips, ErrorBox, Field, Header, KV, Loading, PickerRow, Screen, Segmented, Txt, notify } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { inr, parseAmount, rupees } from '@/lib/format';
 import { colors } from '@/lib/theme';
-import type { Bank, LeadIntel, LoanCheck, Unit } from '@/lib/types';
+import type { LeadIntel, LoanCheck, Unit } from '@/lib/types';
 import { aUnit, isHomeLoan, kindFromText, kindLabel, unitIcon, type UnitKind } from '@/lib/units';
 import { useVenture } from '@/lib/useVenture';
+
+/** Shortcuts for the bank box; the rep can type any other bank. */
+const BANKS = ['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'LIC Housing'];
 
 export default function LoanCheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const intel = useQuery({ queryKey: ['lead', id], queryFn: () => api<LeadIntel>(`/leads/${id}`) });
-  const banks = useQuery({ queryKey: ['banks'], queryFn: () => api<Bank[]>('/loan/banks') });
 
   const [type, setType] = useState<UnitKind>('plot');
   const [unit, setUnit] = useState<Pick<Unit, 'id' | 'label' | 'price' | 'kind'> | null>(null);
   const [price, setPrice] = useState('');
-  const [bank, setBank] = useState('HDFC Bank');
+  const [bank, setBank] = useState('');
   const [tenure, setTenure] = useState(20);
   const [picking, setPicking] = useState(false);
   const [result, setResult] = useState<LoanCheck | null>(null);
@@ -57,8 +59,13 @@ export default function LoanCheckScreen() {
     setResult(null);
   }
 
+  function changeBank(b: string) {
+    setBank(b);
+    setResult(null); // the saved check and its link carry the old bank
+  }
+
   async function run() {
-    const body: Record<string, unknown> = { property_type: type, bank, tenure_years: tenure };
+    const body: Record<string, unknown> = { property_type: type, bank: bank.trim() || null, tenure_years: tenure };
     if (unit) body.plot_id = unit.id;
     else if (isHomeLoan(type)) {
       const p = parseAmount(price);
@@ -108,7 +115,7 @@ export default function LoanCheckScreen() {
 
   return (
     <Screen
-      header={<Header title="Loan & CIBIL check" subtitle={l ? `${l.name}${unit ? ` · ${unit.label} · ${inr(unit.price)}` : ''}` : undefined} />}
+      header={<Header title="Loan check" subtitle={l ? `${l.name}${unit ? ` · ${unit.label} · ${inr(unit.price)}` : ''}` : undefined} />}
       footer={<Button title={result ? 'Check again' : 'Run loan check'} icon="calculator-outline" flex loading={busy} onPress={run} />}>
       {intel.isLoading ? <Loading /> : null}
       {intel.error ? <ErrorBox error={intel.error} onRetry={intel.refetch} /> : null}
@@ -146,27 +153,17 @@ export default function LoanCheckScreen() {
               />
             ) : null}
           </Card>
-          <Card label="CIBIL score">
-            <Txt size={28} weight="display">
-              {l.cibil_score ?? '—'}
-            </Txt>
-            <Txt size={12} color={colors.muted}>
-              {l.cibil_score ? 'Score on file for this buyer.' : 'Not checked yet; the loan check still works.'}
-            </Txt>
-          </Card>
-          <Card label="Pre-approved banks">
-            {banks.data?.map((b) => (
-              <Pressable key={b.code} onPress={() => setBank(b.name)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
-                <Radio on={bank === b.name} />
-                <View style={{ flex: 1 }}>
-                  <Txt weight="bold">{b.name}</Txt>
-                  <Txt size={12} color={colors.muted}>
-                    Rates from {b.starting_rate}%{b.apf_linked ? ' · APF project linked' : ''}
-                  </Txt>
-                </View>
-                <Chip label="Pre-approved" tone="green" />
-              </Pressable>
-            ))}
+          <Card label="Bank">
+            <Field
+              label="Which bank is the buyer looking for?"
+              value={bank}
+              onChangeText={changeBank}
+              placeholder="e.g. HDFC Bank"
+              hint="Optional. Leave it empty if the buyer has not decided."
+              autoCapitalize="words"
+              maxLength={80}
+            />
+            <ChoiceChips options={BANKS.map((b) => ({ value: b, label: b }))} value={bank} onChange={changeBank} />
           </Card>
           <Card label="Tenure">
             <ChoiceChips options={tenures.map((t) => ({ value: t, label: `${t} yrs` }))} value={tenure} onChange={setTenure} />
@@ -183,7 +180,8 @@ export default function LoanCheckScreen() {
               <KV k="Property price" v={rupees(result.property_price)} />
               <KV k={`Loan (${result.ltv_percent}% LTV)`} v={rupees(result.loan_amount)} />
               <KV k="Down payment" v={rupees(result.down_payment)} />
-              <KV k="Bank · rate" v={`${result.bank} · ${result.rate}%`} />
+              <KV k="Bank" v={result.bank ?? 'Not decided'} />
+              <KV k="Estimated rate" v={`${result.rate}%`} />
               <KV k="Tenure" v={`${result.tenure_years} years`} />
               <Button title={result.payment_link_url ? 'Send the link again on WhatsApp' : 'Send loan fee link on WhatsApp'} icon="logo-whatsapp" kind="secondary" small loading={sending} onPress={sendLink} />
               {result.payment_issue && !result.payment_link_url ? (
