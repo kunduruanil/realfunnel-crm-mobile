@@ -79,10 +79,10 @@ export default function UnitDetail() {
             <KV k="Token hold" v={`${d.payment.token_hold_hours} hours`} />
           </Card>
           {d.active_hold ? (
-            <Card tone="amber" label="On hold">
+            <Card tone="amber" label="On hold" onPress={() => router.push({ pathname: '/hold/[id]', params: { id: d.active_hold!.id } })}>
               <Txt weight="bold">{d.active_hold.status.replace('_', ' ')}</Txt>
               <Txt size={12.5} color={colors.amber}>
-                Expires {dayTime(d.active_hold.expires_at)}
+                {d.active_hold.status === 'paid' ? 'Tap to open' : `Expires ${dayTime(d.active_hold.expires_at)} · Tap to open or release`}
               </Txt>
             </Card>
           ) : null}
