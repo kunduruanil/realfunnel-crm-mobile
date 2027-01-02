@@ -90,6 +90,27 @@ export default function HoldScreen() {
   const open = h && ['pending_payment', 'paid'].includes(h.status);
   const sold = h?.status === 'paid';
 
+  const cancelButton = h ? (
+    <Button
+      title={sold ? 'Cancel this sale' : 'Wrong unit? Release hold'}
+      icon={sold ? undefined : 'lock-open-outline'}
+      kind="danger"
+      small
+      loading={busy === 'cancel'}
+      onPress={() =>
+        confirm(
+          sold ? 'Cancel this sale?' : 'Release this hold?',
+          sold
+            ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale. The app does not refund the token: that is done separately.`
+            : `${h.plot.label} goes back to available.${h.payment_link_url ? ' The payment link stops working.' : ''}`,
+          () => run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
+          sold ? 'Cancel the sale' : 'Release',
+          { noLabel: sold ? 'Keep the sale' : 'Keep hold' },
+        )
+      }
+    />
+  ) : null;
+
   return (
     <Screen
       header={
@@ -114,6 +135,7 @@ export default function HoldScreen() {
             <Txt size={12.5} color={colors.muted}>
               {sold ? `Paid${h.paid_at ? ` ${dayTime(h.paid_at)}` : ''} · ${h.plot.label} is sold to ${h.lead.name}` : `Hold expires ${dayTime(h.expires_at)}`}
             </Txt>
+            {h.status === 'pending_payment' ? cancelButton : null}
           </Card>
           {receipt.data ? (
             <Card label="Digital receipt">
@@ -179,25 +201,7 @@ export default function HoldScreen() {
               />
             </Card>
           ) : null}
-          {open ? (
-            <Button
-              title={sold ? 'Cancel this sale' : 'Release hold'}
-              kind="danger"
-              small
-              loading={busy === 'cancel'}
-              onPress={() =>
-                confirm(
-                  sold ? 'Cancel this sale?' : 'Release this hold?',
-                  h.status === 'paid'
-                    ? `${h.lead.name} has already paid the ${inr(h.amount)} token${h.payment_ref ? ` (ref ${h.payment_ref})` : ''}. ${h.plot.label} goes back on sale. The app does not refund the token: that is done separately.`
-                    : `${h.plot.label} goes back to available.`,
-                  () => run('cancel', () => api(`/holds/${id}/cancel`, { method: 'POST' })),
-                  sold ? 'Cancel the sale' : 'Release',
-                  { noLabel: sold ? 'Keep the sale' : 'Keep hold' },
-                )
-              }
-            />
-          ) : null}
+          {sold ? cancelButton : null}
           <Button title={`Open ${h.lead.name}`} kind="ghost" small onPress={() => router.push({ pathname: '/lead/[id]', params: { id: h.lead.id } })} />
           {sheet}
         </>
