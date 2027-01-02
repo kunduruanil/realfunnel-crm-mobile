@@ -35,12 +35,25 @@ interface Job {
   simulated?: boolean;
 }
 
+/** The server is still making this job's videos. The app stops asking 30 minutes after the start or the last retry. */
+const inProgress = (j: Job, retriedAt = 0) =>
+  !j.simulated &&
+  (j.status === 'scripting' || j.status === 'rendering') &&
+  Date.now() - Math.max(new Date(j.created_at).getTime(), retriedAt) < 30 * 60_000;
+
 const tone = (s: string) => (s === 'ready' || s === 'done' || s === 'pushed' ? 'green' : s === 'failed' ? 'red' : s === 'queued' ? 'grey' : 'blue');
 
 export default function Studio() {
   const qc = useQueryClient();
   const opts = useQuery({ queryKey: ['studio-options'], queryFn: () => api<Options>('/studio/options') });
-  const jobs = useQuery({ queryKey: ['studio-jobs'], queryFn: () => api<Job[]>('/studio/jobs') });
+  const [retried, setRetried] = useState<Record<number, number>>({});
+  // While a video is being made, ask again every 5 seconds so it turns to Ready by itself.
+  const jobs = useQuery({
+    queryKey: ['studio-jobs'],
+    queryFn: () => api<Job[]>('/studio/jobs'),
+    refetchInterval: (q) => (q.state.data?.some((j) => inProgress(j, retried[j.id])) ? 5000 : false),
+  });
+  const [pulled, setPulled] = useState(false);
   const [picked, setLanguage] = useState<string | null>(null);
   const [formats, setFormats] = useState<string[] | null>(null);
   // The server says which languages its voice speaks; the first one is the default.
@@ -54,16 +67,20 @@ export default function Studio() {
   });
   const act = useMutation({
     mutationFn: ({ id, action }: { id: number; action: 'advance' | 'retry' }) => api(`/studio/jobs/${id}/${action}`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio-jobs'] }),
+    onSuccess: (_, { id, action }) => {
+      if (action === 'retry') setRetried((r) => ({ ...r, [id]: Date.now() }));
+      qc.invalidateQueries({ queryKey: ['studio-jobs'] });
+    },
     onError: (e) => notify('Action failed', errorMessage(e)),
   });
 
   return (
     <Screen
       header={<Header back={false} eyebrow="AUTONOMOUS AD FACTORY" title="Marketing Studio" subtitle="AI video & drone stitcher" />}
-      refreshing={jobs.isRefetching}
+      refreshing={pulled}
       onRefresh={() => {
-        jobs.refetch();
+        setPulled(true);
+        jobs.refetch().finally(() => setPulled(false));
         opts.refetch();
         qc.invalidateQueries({ queryKey: ['studio-context'] });
       }}>
@@ -106,6 +123,11 @@ export default function Studio() {
             {j.error ? ` · ${j.error}` : ''}
           </Txt>
           <Steps steps={j.pipeline} />
+          {inProgress(j, retried[j.id]) ? (
+            <Txt size={12} color={colors.muted}>
+              Making your video. This updates by itself; you can leave this screen.
+            </Txt>
+          ) : null}
           <View style={{ gap: 6 }}>
             {j.outputs.map((o) => {
               const url = o.share_url ?? o.url;
