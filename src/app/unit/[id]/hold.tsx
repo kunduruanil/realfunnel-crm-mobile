@@ -57,7 +57,7 @@ export default function TokenHold() {
     if (problem || value === null) {
       setTouched(true);
       const low = value !== null && value < min;
-      notify(low ? 'Token amount too low' : value !== null && value > price ? 'Token amount too high' : 'Enter a token amount', `${problem} The token is 100% refundable if the deal doesn't go ahead.`, {
+      notify(low ? 'Token amount too low' : value !== null && value > price ? 'Token amount too high' : 'Enter a token amount', `${problem} Refund as per the builder's policy.`, {
         tone: 'warning',
         actions: [
           { label: 'Edit amount', kind: 'secondary' },
@@ -104,7 +104,7 @@ export default function TokenHold() {
           icon="cash-outline"
           right={value !== null && !problem && amount.replace(/\D/g, '') !== String(value) ? <Txt size={12} weight="bold" color={colors.muted}>{inr(value)}</Txt> : null}
           error={touched ? problem : null}
-          hint={`Minimum ${inr(min)} · 100% refundable if the deal doesn't go ahead.`}
+          hint={`Minimum ${inr(min)} · Refund as per the builder's policy.`}
         />
         <ChoiceChips
           options={[...new Set([min, ...QUICK])].filter((q) => q >= min && q <= price).map((q) => ({ value: String(q), label: short(q) }))}
