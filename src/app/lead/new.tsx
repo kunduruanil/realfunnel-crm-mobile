@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { PropertyTypePicker, propertyTypeText, type Kind } from '@/components/LeadForm';
-import { Button, Card, ChoiceChips, Field, Header, Row, Screen, Txt, notify } from '@/components/ui';
+import { Button, Card, ChoiceChips, Field, Header, Row, Screen, Toggle, Txt, notify } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SOURCES, STAGE_LABELS, inr, parseAmount } from '@/lib/format';
@@ -38,6 +38,8 @@ export default function AddLead() {
   const [bMin, setBMin] = useState('');
   const [bMax, setBMax] = useState('');
   const [summary, setSummary] = useState('');
+  // Off by default: the rep must ask the buyer. Only then the WhatsApp assistant sends its welcome.
+  const [waConsent, setWaConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   // Show a field's problem once the rep has left it, or after they tap Save.
   const [seen, setSeen] = useState<Record<string, boolean>>({});
@@ -90,6 +92,7 @@ export default function AddLead() {
           property_type: propertyTypeText(kind, bhk),
           budget_min: min,
           budget_max: max,
+          whatsapp_consent: waConsent,
         },
       });
       qc.invalidateQueries({ queryKey: ['inbox'] });
@@ -157,6 +160,18 @@ export default function AddLead() {
           <Field label="Budget to" value={bMax} onChangeText={setBMax} onBlur={() => touch('bMax')} error={shown('bMax')} hint={max ? inr(max) : undefined} placeholder="₹ 1.1 Cr" style={{ flex: 1 }} />
         </Row>
         <Field label="Summary" value={summary} onChangeText={setSummary} multiline placeholder="e.g. Wants east-facing, ready by 2027" />
+      </Card>
+      <Card label="WhatsApp">
+        <Toggle
+          label="Buyer agreed to WhatsApp messages"
+          subtitle={
+            waConsent
+              ? 'The WhatsApp assistant greets them within seconds (at 9 AM if it is night) with project details.'
+              : 'Ask the buyer first. Without a yes, no WhatsApp message is sent.'
+          }
+          value={waConsent}
+          onChange={setWaConsent}
+        />
       </Card>
       <Card tone="green">
         <Txt size={12.5} color={colors.green}>
